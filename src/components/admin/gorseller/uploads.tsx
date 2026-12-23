@@ -96,7 +96,7 @@ export function UploadTray({ jobs, left, knownTags, onRetry, onClose, onUpdated,
     }
   };
   return (
-    <div className="mb-4 rounded-xl border bg-card p-3 shadow-tile" role="region" aria-label={pt('Uploads')}>
+    <div className="mb-4 rounded-lg border bg-card p-3 shadow-tile" role="region" aria-label={pt('Uploads')}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="min-w-40 flex-1 font-medium" aria-live="polite">
           {left ? pt('Uploading {done}/{total}', { done: jobs.length - left, total: jobs.length }) : failed ? pt('{failed} {failed|upload|uploads} failed', { failed }) : pt('{n} {n|file|files} uploaded. Write alt text for them here.', { n: ready.length })}
@@ -116,7 +116,7 @@ export function UploadTray({ jobs, left, knownTags, onRetry, onClose, onUpdated,
           <li key={j.key} className="flex items-center gap-3 text-sm">
             <span className="relative size-11 shrink-0 overflow-hidden rounded-md bg-muted">
               {j.asset ? <Thumb asset={j.asset} className="size-full" /> : j.preview ? <img src={j.preview} alt="" className="size-full object-cover" /> : null}
-              {j.state === 'run' && <span className="tnum absolute inset-0 grid place-items-center bg-black/55 text-[0.7rem] font-medium text-white">{j.part < 1 ? panelPercent(Math.round(j.part * 100)) : <Loader2 className="size-4 animate-spin" />}</span>}
+              {j.state === 'run' && <span className="tnum absolute inset-0 grid place-items-center bg-black/55 text-2xs font-medium text-white">{j.part < 1 ? panelPercent(Math.round(j.part * 100)) : <Loader2 className="size-4 animate-spin" />}</span>}
             </span>
             <span className="min-w-0 flex-1">
               {j.asset && isPicture(j.asset) ? (
@@ -156,7 +156,7 @@ function AltField({ asset, onSaved }: { asset: Asset; onSaved: (a: Asset) => voi
   return (
     <span className="relative mb-1 block">
       <input value={alt} onChange={(e) => (setAlt(e.target.value), setState(''))} onBlur={() => void save()} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} maxLength={200} placeholder={pt('Describe the image in one sentence')} aria-label={pt('Alt text: {name}', { name: asset.name ?? '' })} className={cn(control, 'h-8 w-full pe-8')} />
-      {state && <span className="absolute end-2 top-2">{state === 'busy' ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : <Check className="size-4 text-read" />}</span>}
+      {state && <span className="absolute end-2 top-2">{state === 'busy' ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : <Check className="size-4 text-success" />}</span>}
     </span>
   );
 }

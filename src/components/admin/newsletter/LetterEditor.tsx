@@ -34,7 +34,7 @@ interface Props {
   siteUrl: string;
 }
 
-const TONE = { ok: { icon: CircleCheck, color: 'var(--read)' }, info: { icon: Info, color: 'var(--muted-foreground)' }, warn: { icon: TriangleAlert, color: 'var(--caution)' }, error: { icon: CircleAlert, color: 'var(--destructive)' } };
+const TONE = { ok: { icon: CircleCheck, color: 'var(--success)' }, info: { icon: Info, color: 'var(--muted-foreground)' }, warn: { icon: TriangleAlert, color: 'var(--caution)' }, error: { icon: CircleAlert, color: 'var(--destructive)' } };
 const n = (x: number) => x.toLocaleString(panelTag());
 
 export default function LetterEditor({ saved, initial, languages, counts, ready, sendAt, sendAtText, timeZone, testEmail, siteUrl }: Props) {
@@ -199,7 +199,7 @@ function Checks({ list }: { list: Check[] }) {
         return (
           <li key={i} className="flex items-start gap-2.5 text-sm">
             <Icon className="mt-0.5 size-4 shrink-0" style={{ color }} />
-            <span className="grid min-w-0"><span className="font-medium">{c.title}</span>{c.text && <span className="text-[0.8125rem] break-words text-muted-foreground">{c.text}</span>}</span>
+            <span className="grid min-w-0"><span className="font-medium">{c.title}</span>{c.text && <span className="text-ui break-words text-muted-foreground">{c.text}</span>}</span>
           </li>
         );
       })}
@@ -249,7 +249,7 @@ function Preview({ letter, lang }: { letter: object; lang: string }) {
         <button type="button" className="btn ghost small" aria-pressed={dark} onClick={() => setDark(!dark)}>{dark ? <Sun className="size-4" /> : <Moon className="size-4" />}{dark ? pt('Light') : pt('Dark')}</button>
       </div>
       {failed && <p className="text-xs text-destructive" role="alert">{pt('The preview could not be updated.')}</p>}
-      <div ref={box} className={cn('h-[34rem] overflow-hidden rounded-xl border', width === 'phone' && 'mx-auto w-full max-w-[23.5rem]')}>
+      <div ref={box} className={cn('h-[34rem] overflow-hidden rounded-lg border', width === 'phone' && 'mx-auto w-full max-w-[23.5rem]')}>
         {mail && (
           <iframe title={pt('Preview of the email')} sandbox="" srcDoc={mail.html} className="block border-0"
             style={{ colorScheme: dark ? 'dark' : 'light', width: width === 'desktop' ? 680 : '100%', height: `${34 / scale}rem`, transform: scale === 1 ? undefined : `scale(${scale})`, transformOrigin: '0 0' }} />

@@ -3,12 +3,15 @@ import { pt } from '@/lib/pt';
 import { api } from '@/components/admin/api';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlarmClock, ArrowLeft, Ban, Check, CheckCheck, ChevronDown, ExternalLink, Loader2, Mail, MailCheck, MailOpen, MessageSquare, Search, ShieldAlert, Star, StickyNote, Trash2, UserRound, X,
+  AlarmClock, ArrowLeft, Ban, Check, CheckCheck, ChevronDown, ExternalLink, Loader2, Mail, MailCheck, MailOpen, MessageSquare, ShieldAlert, Star, StickyNote, Trash2, UserRound, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/admin/ui/button';
 import { Kbd } from '@/components/admin/ui/kbd';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/admin/ui/alert-dialog';
+import { BulkAction, BulkBar } from '@/components/admin/BulkBar';
+import { EmptyState, ListBar, ListSkeleton } from '@/components/admin/ListBar';
+import { PageActions } from '@/components/admin/PageActions';
 import { SwipeRow } from '@/components/admin/SwipeRow';
 import { cn } from '@/lib/utils';
 import type { InboxNotices } from '@/lib/server/inbox-digest';
@@ -706,33 +709,24 @@ export default function Inbox(props: {
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <nav className="filters !mb-0" aria-label={pt('View')}>
-          {tabs.map((v) => {
-            const n = v.count ? counts[v.count] : 0;
-            return (
-              <a key={v.key} href={`?view=${v.key}`} aria-current={!searching && view === v.key ? 'true' : undefined} onClick={(e) => { e.preventDefault(); changeView(v.key); }}>
-                {v.label}
-                {n > 0 && <span className={cn('tnum ms-1.5 text-xs', v.key === 'todo' ? 'font-semibold text-watch' : 'text-muted-foreground')}>{n}</span>}
-              </a>
-            );
-          })}
-        </nav>
-        <FilterMenu filter={filter} facets={facets} onChange={narrow} />
-        <Notices initial={props.notices} />
-        <form role="search" className="relative ms-auto w-full sm:w-64" onSubmit={(e) => { e.preventDefault(); search(text); }}>
-          {loading === 'list' ? <Loader2 className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" /> : <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />}
-          <input
-            ref={searchRef}
-            type="search"
-            value={text}
-            onChange={(e) => { setText(e.target.value); if (!e.target.value && searching) clearSearch(); }}
-            placeholder={pt('Search name, email or text')}
-            aria-label={pt('Search the inbox')}
-            className="input h-9 w-full ps-8"
-          />
-        </form>
-      </div>
+      <PageActions><Notices initial={props.notices} /></PageActions>
+      <ListBar
+        search={{ value: text, onChange: (v) => { setText(v); if (!v && searching) clearSearch(); }, label: pt('Search name, email or text'), inputRef: searchRef, onSubmit: () => search(text) }}
+        tools={<FilterMenu filter={filter} facets={facets} onChange={narrow} />}
+        tabs={(
+          <nav className="filters !mb-0 max-sm:!flex max-sm:w-full" aria-label={pt('View')}>
+            {tabs.map((v) => {
+              const n = v.count ? counts[v.count] : 0;
+              return (
+                <a key={v.key} href={`?view=${v.key}`} aria-current={!searching && view === v.key ? 'true' : undefined} onClick={(e) => { e.preventDefault(); changeView(v.key); }}>
+                  {v.label}
+                  {n > 0 && <span className={cn('tnum ms-1.5 text-xs', v.key === 'todo' ? 'font-semibold text-caution' : 'text-muted-foreground')}>{n}</span>}
+                </a>
+              );
+            })}
+          </nav>
+        )}
+      />
       <FilterChips filter={filter} facets={facets} onChange={narrow} />
 
       {searching && (
@@ -750,37 +744,31 @@ export default function Inbox(props: {
       )}
 
       {targets.length > 0 && (
-        <div className="sticky top-2 z-10 mb-3 flex flex-wrap items-center gap-1 rounded-xl border bg-card px-3 py-2 shadow-tile">
-          <span className="me-2 text-sm font-medium">{pt('{n} selected', { n: targets.length })}</span>
-          <Button size="sm" variant="ghost" onClick={() => actMany('approve')}><Check />{pt('Approve')}</Button>
-          <Button size="sm" variant="ghost" onClick={() => actMany('read')}><MailOpen />{pt('Mark as read')}</Button>
-          <Button size="sm" variant="ghost" onClick={() => actMany('close')}><MailCheck />{pt('No reply needed')}</Button>
+        <BulkBar count={targets.length} onClear={() => setChecked(new Set())} clearLabel={pt('Clear selection')}>
+          <BulkAction main icon={<Check />} label={pt('Approve')} onClick={() => actMany('approve')} />
+          <BulkAction main icon={<MailOpen />} label={pt('Mark as read')} onClick={() => actMany('read')} />
+          <BulkAction icon={<MailCheck />} label={pt('No reply needed')} onClick={() => actMany('close')} />
           <SnoozeMenu snoozed={targets.some(isSnoozed)} onSnooze={(until) => actMany('snooze', { until })} onWake={() => actMany('unsnooze')}>
-            <Button size="sm" variant="ghost"><AlarmClock />{pt('Snooze')}</Button>
+            <BulkAction icon={<AlarmClock />} label={pt('Snooze')} />
           </SnoozeMenu>
-          <Button size="sm" variant="ghost" onClick={() => actMany(targets.every((i) => i.starred) ? 'unstar' : 'star')}><Star />{pt('Star')}</Button>
-          <Button size="sm" variant="ghost" onClick={() => actMany('spam')}><ShieldAlert />{pt('Spam')}</Button>
-          <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => remove(targets)}><Trash2 />{pt('Delete')}</Button>
-          <Button size="icon-sm" variant="ghost" className="ms-auto" onClick={() => setChecked(new Set())} aria-label={pt('Clear selection')}><X /></Button>
-        </div>
+          <BulkAction icon={<Star />} label={pt('Star')} onClick={() => actMany(targets.every((i) => i.starred) ? 'unstar' : 'star')} />
+          <BulkAction icon={<ShieldAlert />} label={pt('Spam')} onClick={() => actMany('spam')} />
+          <BulkAction danger icon={<Trash2 />} label={pt('Delete')} onClick={() => remove(targets)} />
+        </BulkBar>
       )}
 
       {items.length === 0 ? (
-        <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-20 text-center" aria-busy={loading === 'list'}>
-          {loading === 'list' ? <Loader2 className="size-7 animate-spin text-muted-foreground" /> : (
-            <>
-              <CheckCheck className="size-9 text-read" />
-              <p className="mt-3 font-medium">{searching ? pt('No results') : filtered ? pt('Nothing matches this filter') : view === 'todo' ? pt('All done') : view === 'snoozed' ? pt('Nothing is snoozed') : view === 'spam' ? pt('No spam') : pt('Your inbox is empty')}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{searching ? pt('Try another word or an email address.') : filtered ? pt('Choose another filter.') : view === 'todo' ? pt('Nothing is waiting for approval or a reply. New comments and messages appear here.') : view === 'snoozed' ? pt('Snoozed items wait here and return to To do when their time comes.') : pt('New comments and messages appear here.')}</p>
-            </>
-          )}
-        </div>
+        loading === 'list' ? <ListSkeleton /> : (
+          <EmptyState icon={<CheckCheck />} title={searching ? pt('No results') : filtered ? pt('Nothing matches this filter') : view === 'todo' ? pt('All done') : view === 'snoozed' ? pt('Nothing is snoozed') : view === 'spam' ? pt('No spam') : pt('Your inbox is empty')} text={searching ? pt('Try another word or an email address.') : filtered ? pt('Choose another filter.') : view === 'todo' ? pt('Nothing is waiting for approval or a reply. New comments and messages appear here.') : view === 'snoozed' ? pt('Snoozed items wait here and return to To do when their time comes.') : pt('New comments and messages appear here.')}>
+            {(searching || filtered) && <Button variant="outline" onClick={() => (searching ? clearSearch() : changeView(view))}>{pt('Clear filter')}</Button>}
+          </EmptyState>
+        )
       ) : (
         <div className={cn('grid gap-4 transition-opacity lg:h-[calc(100dvh-15rem)] lg:min-h-[28rem] lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]', loading === 'list' && 'opacity-60')} aria-busy={loading === 'list'}>
           {/* Liste */}
           <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-tile">
-            <label className="flex items-center gap-3 border-b px-4 py-2 text-xs text-muted-foreground">
-              <input type="checkbox" checked={allChecked} onChange={() => setChecked(allChecked ? new Set() : new Set(items.map((i) => i.key)))} className="size-4 accent-[color:var(--write)] pointer-coarse:size-5" />
+            <label className={cn('flex items-center gap-3 border-b px-4 py-2 text-xs text-muted-foreground', !checked.size && 'pointer-coarse:hidden')}>
+              <input type="checkbox" checked={allChecked} onChange={() => setChecked(allChecked ? new Set() : new Set(items.map((i) => i.key)))} className="size-4 pointer-coarse:size-5" />
               {pt('Select all ({n})', { n: items.length })}
             </label>
             <ul ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-label={pt('Inbox')}>
@@ -793,15 +781,17 @@ export default function Inbox(props: {
                     {/* Telefonda sağa kaydırma onaylar (mesajda okundu/okunmadı), sola kaydırma spam'e gönderir. */}
                     <SwipeRow
                       right={i.type === 'comment'
-                        ? (i.status !== 'approved' ? { label: pt('Approve'), tone: 'var(--read)', run: () => act(i, 'approve') } : undefined)
-                        : i.status === 'spam' ? undefined : { label: i.status === 'unread' ? pt('Read ##status') : pt('Unread'), tone: 'var(--signal)', run: () => act(i, i.status === 'unread' ? 'read' : 'unread') }}
+                        ? (i.status !== 'approved' ? { label: pt('Approve'), tone: 'var(--success)', run: () => act(i, 'approve') } : undefined)
+                        : i.status === 'spam' ? undefined : { label: i.status === 'unread' ? pt('Read ##status') : pt('Unread'), tone: 'var(--info)', run: () => act(i, i.status === 'unread' ? 'read' : 'unread') }}
                       left={i.status !== 'spam' ? { label: pt('Spam'), tone: 'var(--destructive)', run: () => act(i, 'spam') } : undefined}
+                      onHold={() => toggleCheck(i.key, false)}
+                      onTap={checked.size > 0 ? () => toggleCheck(i.key, false) : undefined}
                     >
-                      <div className={cn('relative flex w-full items-start transition-colors', active ? 'lg:bg-accent' : checked.has(i.key) ? 'bg-accent/60' : 'hover:bg-accent/50')}>
-                        <label className="grid shrink-0 place-items-center py-4 ps-4 pe-1">
-                          <input type="checkbox" checked={checked.has(i.key)} onChange={() => {}} onClick={(e) => toggleCheck(i.key, e.shiftKey)} aria-label={pt('Select {name}', { name: i.name })} className="size-4 accent-[color:var(--write)] pointer-coarse:size-5" />
+                      <div className={cn('relative flex w-full items-start transition-colors', active ? 'lg:bg-accent' : checked.has(i.key) ? 'bg-accent/50' : 'hover:bg-accent/50')}>
+                        <label className={cn('grid shrink-0 place-items-center py-4 ps-4 pe-1', !checked.size && 'pointer-coarse:hidden')}>
+                          <input type="checkbox" checked={checked.has(i.key)} onChange={() => {}} onClick={(e) => toggleCheck(i.key, e.shiftKey)} aria-label={pt('Select {name}', { name: i.name })} className="size-4 pointer-coarse:size-5" />
                         </label>
-                        <button type="button" aria-current={active ? 'true' : undefined} onClick={() => { select(i.key); openDetail(); }} className={cn('flex min-w-0 flex-1 gap-3 py-3.5 ps-2 pe-4 text-start', !open && 'opacity-65')}>
+                        <button type="button" aria-current={active ? 'true' : undefined} onClick={() => { select(i.key); openDetail(); }} className={cn('flex min-w-0 flex-1 gap-3 py-3.5 ps-2 pe-4 text-start', !checked.size && 'pointer-coarse:ps-4', !open && 'opacity-65')}>
                           <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold" style={{ background: `color-mix(in srgb, ${tone(i)} 14%, transparent)`, color: tone(i) }}>
                             {i.type === 'message' ? <Mail className="size-3.5" /> : initial(i.name)}
                           </span>
@@ -813,8 +803,8 @@ export default function Inbox(props: {
                               <span className="ms-auto shrink-0 text-xs text-muted-foreground">{ago(i.createdAt)}</span>
                             </span>
                             <span className="block truncate text-xs text-muted-foreground">{line(i)}</span>
-                            <span className="mt-0.5 line-clamp-2 text-[0.8125rem] text-muted-foreground/90">{i.body}</span>
-                            {isSnoozed(i) && <span className="mt-1 flex items-center gap-1 text-xs text-signal"><AlarmClock className="size-3" />{when(i.snoozedUntil!)}</span>}
+                            <span className="mt-0.5 line-clamp-2 text-ui text-muted-foreground">{i.body}</span>
+                            {isSnoozed(i) && <span className="mt-1 flex items-center gap-1 text-xs text-info"><AlarmClock className="size-3" />{when(i.snoozedUntil!)}</span>}
                           </span>
                           {dot && <span className="mt-2 size-2 shrink-0 rounded-full" style={{ background: dot.tone }} role="img" aria-label={dot.label} title={dot.label} />}
                         </button>
@@ -841,7 +831,7 @@ export default function Inbox(props: {
                     <span className="size-1.5 rounded-full" style={{ background: STATUS[current.status].tone }} />{STATUS[current.status].label}
                   </span>
                   {isSnoozed(current)
-                    ? <span className="truncate rounded-full border px-2 py-0.5 text-xs text-signal">{pt('Snoozed until {when}', { when: when(current.snoozedUntil!) })}</span>
+                    ? <span className="truncate rounded-full border px-2 py-0.5 text-xs text-info">{pt('Snoozed until {when}', { when: when(current.snoozedUntil!) })}</span>
                     : current.unanswered ? <span className="truncate rounded-full border px-2 py-0.5 text-xs text-caution">{pt('Awaiting a reply')}</span>
                     : current.closed && !current.repliedAt && <span className="truncate rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{pt('No reply needed')}</span>}
                   {wide && <div className="ms-auto flex items-center gap-1">{actions}</div>}
@@ -856,7 +846,7 @@ export default function Inbox(props: {
                       <h2 className="flex items-center gap-1.5 text-base font-semibold"><span className="truncate">{current.name}</span>
                         <button type="button" onClick={() => act(current, current.starred ? 'unstar' : 'star')} aria-pressed={current.starred} aria-label={pt('Star')} title={pt('Star')} className="-m-1 p-1 text-muted-foreground hover:text-caution pointer-coarse:p-2"><Star className={cn('size-4', current.starred && 'fill-caution text-caution')} /></button>
                       </h2>
-                      <p className="text-[0.8125rem] break-words text-muted-foreground">
+                      <p className="text-ui break-words text-muted-foreground">
                         {current.mention ? <a href={current.mention} target="_blank" rel="noopener noreferrer" className="hover:text-foreground">Webmention · {new URL(current.mention).hostname}</a> : current.email ? <a href={`mailto:${current.email}`} className="hover:text-foreground">{current.email}</a> : pt('No email')}
                         {' · '}{full(current.createdAt)}
                       </p>
@@ -867,7 +857,7 @@ export default function Inbox(props: {
                   </div>
 
                   {personOpen && current.email && (
-                    <div className="mt-4 rounded-xl border bg-muted/30 p-4">
+                    <div className="mt-4 rounded-lg border bg-muted/50 p-4">
                       <PersonCard email={current.email} version={version} onSearch={searchFor} onOpen={openKey} onForget={setForget} />
                     </div>
                   )}
@@ -890,14 +880,14 @@ export default function Inbox(props: {
                     <CommentThread key={current.key} item={current} thread={thread} onSave={saveOwn} onDelete={setDropReply} onRetry={(id) => void retryReply(id)}>
                       {editing !== null ? (
                         <form className="mt-5" onSubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
-                          <textarea value={editing} onChange={(e) => setEditing(e.target.value)} autoFocus aria-label={pt('Comment text')} lang={current.locale ?? defaultLocale()} className="input min-h-32 w-full resize-none py-2 text-[0.9375rem] leading-relaxed [field-sizing:content]" />
+                          <textarea value={editing} onChange={(e) => setEditing(e.target.value)} autoFocus aria-label={pt('Comment text')} lang={current.locale ?? defaultLocale()} className="input min-h-32 w-full resize-none py-2 text-base leading-relaxed [field-sizing:content]" />
                           <div className="mt-2 flex flex-wrap items-center gap-2">
                             <Button type="submit" size="sm" disabled={sending || editing.trim().length < 2}>{sending && <Loader2 className="animate-spin" />}{pt('Save')}</Button>
                             <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>{pt('Cancel')}</Button>
                             <span className="ms-auto text-xs text-muted-foreground">{pt('The change appears on the site at once.')}</span>
                           </div>
                         </form>
-                      ) : <p className="mt-5 text-[0.9375rem] leading-relaxed break-words whitespace-pre-line">{current.body}</p>}
+                      ) : <p className="mt-5 text-base leading-relaxed break-words whitespace-pre-line">{current.body}</p>}
                       {current.editedAt && editing === null && <p className="mt-1 text-xs text-muted-foreground">{pt('Edited {when}', { when: ago(current.editedAt) })}</p>}
                     </CommentThread>
                   )}

@@ -162,7 +162,7 @@ const ways = setup ? [] : [
         <div class="grid gap-2">
           <p class:list={[HINT, 'mb-2']} id="kurtarma-ipucu">{pt('Enter one of the codes you created on the Security page. Each code works once.')}</p>
           <label class={LABEL} for="recovery">{pt('Recovery code')}</label>
-          <input id="recovery" name="code" required autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="16" placeholder="xxxxx-xxxxx" enterkeyhint="go" autofocus dir="ltr" class="input h-15 rounded-xl text-center font-mono text-[1.375rem] font-semibold tracking-[0.1em] placeholder:font-normal" aria-describedby={error ? 'giris-hata kurtarma-ipucu' : 'kurtarma-ipucu'} aria-invalid={error ? 'true' : undefined} />
+          <input id="recovery" name="code" required autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="16" placeholder="xxxxx-xxxxx" enterkeyhint="go" autofocus dir="ltr" class="input h-15 rounded-xl text-center font-mono text-xl font-semibold tracking-[0.1em] placeholder:font-normal" aria-describedby={error ? 'giris-hata kurtarma-ipucu' : 'kurtarma-ipucu'} aria-invalid={error ? 'true' : undefined} />
         </div>
         {second && <label class="check"><input type="checkbox" name="remember" id="hatirla" /> {pt('Don’t ask on this device for {days} days', { days: TRUST_DAYS })}</label>}
         <button class={PRIMARY} type="submit"><span>{pt('Sign in')}</span></button>
@@ -178,7 +178,7 @@ const ways = setup ? [] : [
           <label class={LABEL} for="password">{pt('Password')}</label>
           <div class="relative">
             <input class:list={[INPUT, 'pe-13']} id="password" name="password" type="password" required autocomplete="current-password" enterkeyhint="go" autofocus={Boolean(username)} aria-describedby={error ? 'giris-hata buyuk-harf' : 'buyuk-harf'} aria-invalid={error ? 'true' : undefined} />
-            <button class="goster group absolute inset-y-0 end-0 grid w-13 place-items-center rounded-e-xl text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 focus-visible:ring-inset" type="button" aria-controls="password" aria-pressed="false" aria-label={pt('Show password')} data-goster={pt('Show password')} data-gizle={pt('Hide password')} hidden>
+            <button class="goster group absolute inset-y-0 end-0 grid w-13 place-items-center rounded-e-xl text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset" type="button" aria-controls="password" aria-pressed="false" aria-label={pt('Show password')} data-goster={pt('Show password')} data-gizle={pt('Hide password')} hidden>
               <Eye aria-hidden="true" className="size-5 group-aria-pressed:hidden" /><EyeOff aria-hidden="true" className="hidden size-5 group-aria-pressed:block" />
             </button>
           </div>

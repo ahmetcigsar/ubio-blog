@@ -10,6 +10,7 @@ import type { ReviewKind } from '@/db/schema';
 import { defaultLocale, fallbacks } from '@/lib/locale';
 import { slugify as toSlug } from '@/lib/format';
 import { REVIEW_KINDS, REVIEW_LIMITS, REVIEW_SCALES, type ReviewScale } from '@/lib/reviews';
+import { EmptyState } from '@/components/admin/ListBar';
 import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
@@ -32,8 +33,8 @@ interface Form extends Fields {
   i18n: Record<string, Partial<Fields>>;
 }
 
-const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
-const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+const label = 'text-ui font-medium text-muted-foreground';
 
 let seq = 0;
 const blank = (parentId: number | null = null): Form => ({ id: null, parentId, title: '', slug: '', intro: '', kind: 'Thing', criteria: [], scale: '', color: '', icon: '', i18n: {} });
@@ -67,9 +68,9 @@ function Row({ c, handle, dragging, onOpen, onAdd, address, children }: {
           )}
           <span className="min-w-0 flex-1">
             <span className={cn('block truncate', onAdd && 'font-medium')}>{c.title}</span>
-            <span className="adres block truncate text-[0.8125rem] text-muted-foreground">{address}</span>
+            <span className="adres block truncate text-ui text-muted-foreground">{address}</span>
           </span>
-          <span className="tnum w-24 shrink-0 text-end text-[0.8125rem] text-muted-foreground">{pt('{n} {n|review|reviews}', { n: c.total })}</span>
+          <span className="tnum w-24 shrink-0 text-end text-ui text-muted-foreground">{pt('{n} {n|review|reviews}', { n: c.total })}</span>
         </button>
         {onAdd && <Button variant="ghost" size="icon" className="size-10 sm:size-8" onClick={onAdd} aria-label={pt('Add a subcategory to {title}', { title: c.title })} title={pt('Add a subcategory to {title}', { title: c.title })}><Plus /></Button>}
         <Button variant="ghost" size="icon" className="size-10 sm:size-8" asChild><a href={c.path} target="_blank" rel="noopener" aria-label={pt('{title}: view on the site', { title: c.title })}><ExternalLink /></a></Button>
@@ -101,7 +102,7 @@ function Subcategories({ rows, setRows, call, onOpen, address }: {
   return (
     <ul className="mb-1.5 ms-6 border-s ps-1 sm:ms-9">
       {rows.map((c, i) => (
-        <li key={c.id} ref={sort.rowRef(c.id)} className={cn('rounded-lg bg-card', sort.dragId === c.id && 'relative z-10 shadow-lg ring-2 ring-ring/40')}>
+        <li key={c.id} ref={sort.rowRef(c.id)} className={cn('rounded-lg bg-card', sort.dragId === c.id && 'relative z-10 shadow-lg ring-2 ring-ring/60')}>
           <Row c={c} handle={sort.handle(c.id, i)} dragging={sort.dragId === c.id} onOpen={() => onOpen(c)} address={address(c)} />
         </li>
       ))}
@@ -235,14 +236,11 @@ export default function ReviewCategoryManager({ initial, languages, bases, newRe
       </div>
 
       {rows.length === 0 ? (
-        <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
-          <p className="font-medium">{pt('No categories yet')}</p>
-          <p className="mt-1 max-w-sm text-sm text-muted-foreground">{pt('Start with what you review most: Films, Books, Gadgets… Subcategories (Science fiction, Novels, Phones) can come later.')}</p>
-        </div>
+        <EmptyState title={pt('No categories yet')} text={pt('Start with what you review most: Films, Books, Gadgets… Subcategories (Science fiction, Novels, Phones) can come later.')} />
       ) : (
         <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
           {tops.map((c, i) => (
-            <li key={c.id} ref={sort.rowRef(c.id)} className={cn('border-b bg-card last:border-b-0', sort.dragId === c.id && 'relative z-10 shadow-lg ring-2 ring-ring/40')}>
+            <li key={c.id} ref={sort.rowRef(c.id)} className={cn('border-b bg-card last:border-b-0', sort.dragId === c.id && 'relative z-10 shadow-lg ring-2 ring-ring/60')}>
               <Row c={c} handle={sort.handle(c.id, i)} dragging={sort.dragId === c.id} onOpen={() => open(toForm(c))} onAdd={() => open(blank(c.id))} address={addressOf(c)}>
                 <Subcategories rows={childrenOf(c.id)} setRows={setChildren(c.id)} call={call} onOpen={(x) => open(toForm(x))} address={addressOf} />
               </Row>
@@ -298,7 +296,7 @@ export default function ReviewCategoryManager({ initial, languages, bases, newRe
                 <div className="grid gap-1.5">
                   <span className={label}>{pt('Colour and icon')}</span>
                   <span className="flex items-center gap-2">
-                    <input type="color" value={form.color || '#888888'} onChange={(e) => set({ color: e.target.value })} aria-label={pt('Colour')} className="h-9 w-12 shrink-0 cursor-pointer rounded-md border border-input bg-card p-1" />
+                    <input type="color" value={form.color || '#888888'} onChange={(e) => set({ color: e.target.value })} aria-label={pt('Colour')} className="h-9 w-12 shrink-0 cursor-pointer rounded-md border border-field bg-card p-1" />
                     <input value={form.icon} onChange={(e) => set({ icon: e.target.value })} maxLength={8} placeholder="🎬" aria-label={pt('Icon (one emoji)')} className={cn(field, 'w-20 text-center')} />
                     {(form.color || form.icon) && <Button type="button" variant="ghost" size="sm" onClick={() => set({ color: '', icon: '' })}>{pt('Reset')}</Button>}
                   </span>
@@ -308,7 +306,7 @@ export default function ReviewCategoryManager({ initial, languages, bases, newRe
               </div>
 
               {!form.parentId && (
-                <fieldset className="grid gap-3 rounded-xl border px-4 py-3">
+                <fieldset className="grid gap-3 rounded-lg border px-4 py-3">
                   <legend className="sr-only">{pt('Criteria')}</legend>
                   <span><span className="block text-sm font-medium" aria-hidden="true">{pt('Criteria')}</span><span className="block text-xs text-muted-foreground">{pt('Optional. A review in this category can score each of these separately (Story, Acting, Camera…); subcategories use the same criteria.')} {pt('A criterion with a higher weight counts more in the average.')}</span></span>
                   {form.criteria.map((c, i) => (
@@ -327,7 +325,7 @@ export default function ReviewCategoryManager({ initial, languages, bases, newRe
               )}
 
               {current && (
-                <div className="grid gap-4 rounded-xl border px-4 py-3">
+                <div className="grid gap-4 rounded-lg border px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span><span className="block text-sm font-medium">{pt('Other languages')}</span><span className="block text-xs text-muted-foreground">{pt('A field left empty shows the English text or, if there is none, the text in the site’s default language.')}</span></span>
                     {others.length > 1 ? (

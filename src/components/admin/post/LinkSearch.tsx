@@ -95,7 +95,7 @@ export function LinkSearch({ open, only, locale, pool, initial, onPick, onClose 
               // Komut paleti de ⌘K dinler: pencere açıkken tetiklenmesin.
               onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && (e.preventDefault(), e.stopPropagation())}
               placeholder={only ? pt('Search files…') : pt('Search for a post, page or file, or paste an address…')}
-              className="h-full flex-1 bg-transparent text-[0.9375rem] outline-none placeholder:text-muted-foreground"
+              className="h-full flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
             />
             <Kbd>esc</Kbd>
           </div>
@@ -140,7 +140,7 @@ export function LinkSearch({ open, only, locale, pool, initial, onPick, onClose 
               <CommandPrimitive.Group heading={pt('Other')} className={group}>
                 {others.map((p) => (
                   <CommandPrimitive.Item key={p.path} value={p.path} onSelect={() => onPick(p)} className={item}>
-                    {p.cover ? <img src={p.cover} alt="" className="size-7 shrink-0 rounded object-cover" /> : <FileText />}
+                    {p.cover ? <img src={p.cover} alt="" className="size-7 shrink-0 rounded-sm object-cover" /> : <FileText />}
                     <span className="min-w-0 flex-1 truncate">{p.title}</span>
                     <span className={cn('adres shrink-0 truncate text-xs text-muted-foreground')}>{p.path}</span>
                   </CommandPrimitive.Item>

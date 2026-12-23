@@ -25,7 +25,7 @@ function MoveDate({ r, min, onPick }: { r: PostListRow; min?: string; onPick: (d
         type="button"
         aria-label={pt('Change the date of “{title}”', { title: r.title })}
         title={pt('Change date')}
-        className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
+        className="grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground"
         onClick={() => {
           const el = ref.current;
           if (!el) return;
@@ -129,7 +129,7 @@ export function Calendar({ rows, month, onMonth, onMove }: { rows: PostListRow[]
                 className={cn(
                   'group/day min-h-24 min-w-0 overflow-hidden rounded-lg border p-1.5 text-start transition-colors',
                   k === today && 'border-ring',
-                  !items.length && 'bg-muted/30',
+                  !items.length && 'bg-muted/50',
                   drag && !ok && 'opacity-50',
                   over === k && 'border-ring bg-accent',
                 )}
@@ -139,7 +139,7 @@ export function Calendar({ rows, month, onMonth, onMove }: { rows: PostListRow[]
                   {k >= today && (
                     <a
                       href={adm(`/posts/new?date=${k}`)}
-                      className="grid size-5 place-items-center rounded text-muted-foreground no-underline opacity-0 group-hover/day:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100"
+                      className="grid size-5 place-items-center rounded-sm text-muted-foreground no-underline opacity-0 group-hover/day:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100"
                       aria-label={pt('New post for {v1} {title}', { v1: i + 1, title })}
                       title={pt('New post on this day')}
                     >
@@ -150,7 +150,7 @@ export function Calendar({ rows, month, onMonth, onMove }: { rows: PostListRow[]
                 <ul className="grid gap-1">
                   {items.map((r) => (
                     <li key={r.id} {...dragProps(r)} className={cn('flex min-w-0 items-center gap-0.5', movable(r) && 'cursor-grab active:cursor-grabbing', drag?.id === r.id && 'opacity-40')}>
-                      <a href={adm(`/posts/${r.id}`)} draggable={false} className="block min-w-0 flex-1 truncate rounded px-1.5 py-0.5 text-[0.75rem] font-medium no-underline hover:underline" style={{ background: `color-mix(in srgb, ${TONE[r.state]} 14%, transparent)`, color: 'var(--foreground)' }} title={`${r.title} · ${LABEL[r.state]}${movable(r) ? pt(' · you can drag it to another day') : ''}`}>
+                      <a href={adm(`/posts/${r.id}`)} draggable={false} className="block min-w-0 flex-1 truncate rounded-sm px-1.5 py-0.5 text-xs font-medium no-underline hover:underline" style={{ background: `color-mix(in srgb, ${TONE[r.state]} 14%, transparent)`, color: 'var(--foreground)' }} title={`${r.title} · ${LABEL[r.state]}${movable(r) ? pt(' · you can drag it to another day') : ''}`}>
                         <span className="me-1 inline-block size-1.5 rounded-full align-middle" style={{ background: TONE[r.state] }} />{r.title}
                       </a>
                       {movable(r) && <MoveDate r={r} min={r.state === 'scheduled' ? today : undefined} onPick={(day) => pick(r, day)} />}

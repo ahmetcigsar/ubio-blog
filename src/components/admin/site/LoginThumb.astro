@@ -4,7 +4,7 @@
 import type { LoginDesign, LoginLook } from '../../../lib/login-look';
 import Drawing from '../login/Drawing.astro';
 interface Props { design: LoginDesign; look?: Partial<LoginLook>; /** Sitenin vurgu rengi (CSS). */ accent?: string }
-const { design, look = {}, accent = 'var(--write)' } = Astro.props;
+const { design, look = {}, accent = 'var(--write-fill)' } = Astro.props;
 const LEAVES = [
   ['write', 'M34 4H78V48H4V34A30 30 0 0 1 34 4Z'],
   ['watch', 'M82 4H126A30 30 0 0 1 156 34V48H82Z'],
@@ -22,12 +22,12 @@ const DEPTH = [100, 78, 88, 68, 84, 74];
 const color = look.tone === 'custom' ? look.color! : look.tone === 'accent' ? accent : null;
 const dark = look.scheme === 'dark';
 // Sabit temalı varyant panelin temasından bağımsız çizilir.
-const paper = dark ? { bg: '#0b0d18', card: '#171a2c', ink: '#f3f4fa', soft: '#262a40', line: '#33384f' } : look.scheme === 'light' ? { bg: '#f3f4fa', card: '#fff', ink: '#14172c', soft: '#e6e8f2', line: '#d8dbe8' } : { bg: 'var(--background)', card: 'var(--card)', ink: 'var(--foreground)', soft: 'var(--secondary)', line: 'var(--input)' };
-const main = color ?? 'var(--primary)';
-const leaf = (tone: string) => (dark ? `color-mix(in oklab, ${color ?? `var(--${tone})`} 18%, #0b0d18)` : (color ?? `var(--${tone})`));
+const paper = dark ? { bg: '#0c0e16', card: '#171a26', ink: '#e9ebf5', soft: '#242838', line: '#3b4157' } : look.scheme === 'light' ? { bg: '#f4f5f8', card: '#fff', ink: '#14172c', soft: '#eaecf2', line: '#d4d7e2' } : { bg: 'var(--background)', card: 'var(--card)', ink: 'var(--foreground)', soft: 'var(--secondary)', line: 'var(--input)' };
+const main = color ?? 'var(--action)';
+const leaf = (tone: string) => (dark ? `color-mix(in oklab, ${color ?? `var(--${tone}-fill)`} 18%, #0b0d18)` : (color ?? `var(--${tone}-fill)`));
 /** Çizimin renkleri: giriş sayfasındaki yaprağın kuralı (styles/login.css .yaprak). */
 const paint = (tone: string) => {
-  const t = color ?? `var(--${tone})`;
+  const t = color ?? `var(--${tone}-fill)`;
   const to = dark ? '#0b0d18' : 'white';
   return `--zemin:${leaf(tone)};--cizgi:${dark ? t : '#14172c'};--a1:color-mix(in oklab, ${t} ${dark ? 30 : 74}%, ${to});--a2:color-mix(in oklab, ${t} 46%, ${to})`;
 };
@@ -39,16 +39,16 @@ const [r, r2] = look.corners === 'soft' ? [3, 1.5] : look.corners === 'square' ?
 <span class="relative block overflow-hidden" aria-hidden="true">
   <svg viewBox="0 0 160 100" class="block w-full">
     <rect width="160" height="100" fill={design === 'plain' && ground === 'paper' ? paper.card : design === 'plain' || design === 'mosaic' ? paper.bg : 'var(--sidebar)'} />
-    {ground === 'glow' && glows.map(([tone, cx, cy]) => [60, 42, 24].map((size) => <ellipse cx={cx} cy={cy} rx={size * 1.3} ry={size} fill={color ?? `var(--${tone})`} opacity="0.16" />))}
+    {ground === 'glow' && glows.map(([tone, cx, cy]) => [60, 42, 24].map((size) => <ellipse cx={cx} cy={cy} rx={size * 1.3} ry={size} fill={color ?? `var(--${tone}-fill)`} opacity="0.16" />))}
     {ground === 'paper' && [14, 28, 42, 56, 70, 84].map((ly) => <path d={`M0 ${ly}H160`} stroke={main} stroke-opacity="0.35" />)}
     {ground === 'dots' && <path d={[10, 26, 42, 58, 74, 90].map((ly) => `M6 ${ly}H160`).join('')} stroke={main} stroke-opacity="0.5" stroke-width="2" stroke-linecap="round" stroke-dasharray="0 12" />}
     {design === 'leaves' && <g class="murekkep">{LEAVES.map(([tone, d]) => <path d={d} fill={leaf(tone)} />)}</g>}
-    {design === 'mosaic' && <g class="murekkep"><rect width="75" height="100" fill="var(--sidebar)" />{TILES[look.tiles ?? 'blocks'].map(([tone, tx, ty, w, h], i) => <rect x={tx} y={ty} width={w} height={h} rx="4" fill={color ? `color-mix(in oklab, ${color} ${DEPTH[i]}%, var(--sidebar))` : `var(--${tone})`} />)}</g>}
+    {design === 'mosaic' && <g class="murekkep"><rect width="75" height="100" fill="var(--sidebar)" />{TILES[look.tiles ?? 'blocks'].map(([tone, tx, ty, w, h], i) => <rect x={tx} y={ty} width={w} height={h} rx="4" fill={color ? `color-mix(in oklab, ${color} ${DEPTH[i]}%, var(--sidebar))` : `var(--${tone}-fill)`} />)}</g>}
     {design === 'photo' && (
       <>
-        <rect width="160" height="100" fill="color-mix(in oklab, var(--signal) 45%, var(--sidebar))" />
+        <rect width="160" height="100" fill="color-mix(in oklab, var(--signal-fill) 45%, var(--sidebar))" />
         <circle cx="42" cy="30" r="11" fill="#ffd25f" />
-        <path d="M0 78L38 46L66 70L94 38L160 88V100H0Z" fill="color-mix(in oklab, var(--read) 60%, var(--sidebar))" />
+        <path d="M0 78L38 46L66 70L94 38L160 88V100H0Z" fill="color-mix(in oklab, var(--read-fill) 60%, var(--sidebar))" />
       </>
     )}
     <rect x={x} y={y} width="42" height="58" rx={r} fill={paper.card} stroke={design === 'plain' ? paper.line : design === 'leaves' ? 'var(--sidebar)' : 'none'} stroke-width={design === 'leaves' ? 4 : 1} />

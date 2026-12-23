@@ -21,6 +21,5 @@ const orphans = findOrphanImages().length;
 ---
 <Admin title={pt('Media')} current="gorseller" wide>
   {/* Yükle düğmesi: AssetLibrary buraya çizer. */}
-  <div slot="actions" id="medya-islemler" class="min-h-9"></div>
   <AssetLibrary client:load initial={initial} view={view} query={q} sort={sort} filters={{ tag, kind, month, shape, place }} look={readLook(Astro.cookies.get(LOOK_COOKIE)?.value)} open={open ? mediaAsset(open) : null} ai={aiReady()} orphans={orphans} languages={adminLanguages()} backup={imageBackupStatus()} />
 </Admin>

@@ -41,9 +41,9 @@ const saved = Astro.url.searchParams.has('saved');
       {multi && (
         <div class="tabs !mb-0" role="radiogroup" aria-label={pt('Language')}>
           {langs.map((l, i) => (
-            <label class="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground has-checked:bg-card has-checked:text-foreground has-checked:shadow-sm has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 pointer-coarse:h-9 dark:has-checked:bg-white/12">
+            <label class="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground has-checked:bg-selected has-checked:text-foreground has-checked:shadow-sm has-focus-visible:ring-[3px] has-focus-visible:ring-ring/60 pointer-coarse:h-9">
               <input type="radio" id={`dil-${l.code}`} name="dil" value={l.code} checked={i === 0} class="sr-only" />
-              <span class:list={['size-1.5 rounded-full', privacyStale(l.code) ? 'bg-caution' : privacy[l.code] ? 'bg-read' : 'bg-muted-foreground/40']} aria-hidden="true"></span>
+              <span class:list={['size-1.5 rounded-full', privacyStale(l.code) ? 'bg-caution' : privacy[l.code] ? 'bg-success' : 'bg-muted-foreground/40']} aria-hidden="true"></span>
               {l.label}
             </label>
           ))}
@@ -51,7 +51,7 @@ const saved = Astro.url.searchParams.has('saved');
       )}
       {langs.map((l) => (
         <div class:list={['dil-panel grid content-start gap-3', `dil-${l.code}`]}>
-          <p class="text-[0.8125rem] text-muted-foreground">
+          <p class="text-ui text-muted-foreground">
             {privacy[l.code]
               ? pt('Your own text is published · {updatedAt}. Clear it and save to return to the automatic draft.', { updatedAt: formatDate(privacy[l.code]!.page.updatedAt, panelLocale()) })
               : pt('The automatic draft is published; it updates as the site settings change.')}
@@ -62,7 +62,7 @@ const saved = Astro.url.searchParams.has('saved');
             <div class="[&_textarea]:max-h-[55dvh] [&_textarea]:overflow-y-auto">
               <MarkdownField client:visible id={`pbody_${l.code}-alan`} name={`pbody_${l.code}`} value={privacy[l.code]?.page.body ?? (BUILTIN_LOCALES.includes(l.code) ? defaultPrivacy(l.code) : '')} locale={l.code} dir={l.dir} minHeight="16rem" />
             </div>
-            <div class="yazi-onizleme max-h-[55dvh] overflow-y-auto rounded-xl border px-5 py-4" data-preview-of={`pbody_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
+            <div class="yazi-onizleme max-h-[55dvh] overflow-y-auto rounded-lg border px-5 py-4" data-preview-of={`pbody_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
           </div>
         </div>
       ))}

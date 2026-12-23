@@ -27,14 +27,14 @@ const fmt = (x: number, d = 0) => x.toLocaleString(panelTag(), { maximumFraction
     <span class="ms-auto text-xs text-muted-foreground">{pt('{v1} views', { v1: step > 1 ? pt('weekly') : pt('daily') })}</span>
   </div>
   {data.total === 0 ? (
-    <p class="mt-4 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{pt('No views counted yet. The counter uses no cookies and stores no personal data; your own browsing is not counted while you are signed in to the panel.')}</p>
+    <p class="mt-4 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{pt('No views counted yet. The counter uses no cookies and stores no personal data; your own browsing is not counted while you are signed in to the panel.')}</p>
   ) : (
     <>
       <dl class="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
         <div>
           <dt class="text-xs text-muted-foreground">{pt('Total')}</dt>
           <dd class="tnum text-2xl leading-tight font-bold tracking-tight [font-stretch:88%]">{fmt(data.total)}
-            {data.change !== null && <span class:list={['ms-1 align-middle text-xs font-semibold', data.change >= 0 ? 'text-read' : 'text-watch']}>{data.change >= 0 ? '↑' : '↓'}{Math.abs(data.change)}%</span>}
+            {data.change !== null && <span class:list={['ms-1 align-middle text-xs font-semibold', data.change >= 0 ? 'text-success' : 'text-destructive']}>{data.change >= 0 ? '↑' : '↓'}{Math.abs(data.change)}%</span>}
           </dd>
         </div>
         <div><dt class="text-xs text-muted-foreground">{pt('Daily average')}</dt><dd class="tnum text-2xl leading-tight font-bold tracking-tight [font-stretch:88%]">{fmt(data.average, 1)}</dd></div>
@@ -43,21 +43,21 @@ const fmt = (x: number, d = 0) => x.toLocaleString(panelTag(), { maximumFraction
       </dl>
       <div class="relative mt-5 flex min-h-40 flex-auto">
         <span class="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-foreground/30" style={`bottom:${Math.round((avgLine / max) * 100)}%`} aria-hidden="true">
-          <span class="absolute -top-4 end-0 text-[0.65rem] text-muted-foreground">{pt('average')}</span>
+          <span class="absolute -top-4 end-0 text-2xs text-muted-foreground">{pt('average')}</span>
         </span>
         <ol class:list={['flex flex-1 items-end', bars.length > 40 ? 'gap-px' : 'gap-[3px]']} aria-label={step > 1 ? pt('Weekly views') : pt('Daily views')}>
           {bars.map((b) => {
             const label = b.from === b.to ? dayLabel(b.from) : `${dayLabel(b.from)} – ${dayLabel(b.to)}`;
             return (
               <li class="group relative flex h-full flex-1 items-end" title={`${label}: ${fmt(b.n)}`}>
-                <span class="w-full rounded-sm bg-write/35 transition-colors group-hover:bg-write" style={`height:${Math.max(b.n ? 4 : 1, Math.round((b.n / max) * 100))}%`}></span>
+                <span class="w-full rounded-sm bg-write/40 transition-colors group-hover:bg-write" style={`height:${Math.max(b.n ? 4 : 1, Math.round((b.n / max) * 100))}%`}></span>
                 <span class="sr-only">{label}: {b.n}</span>
               </li>
             );
           })}
         </ol>
       </div>
-      <p class="mt-2 flex justify-between text-[0.7rem] text-muted-foreground"><span>{dayLabel(days[0]!.day, true)}</span><span>{pt('today')}</span></p>
+      <p class="mt-2 flex justify-between text-2xs text-muted-foreground"><span>{dayLabel(days[0]!.day, true)}</span><span>{pt('today')}</span></p>
     </>
   )}
 </section>

@@ -91,7 +91,7 @@ export function ImageDialog({
             onChange={(e) => setAlt(e.target.value)}
             maxLength={200}
             placeholder={pt('E.g. Sunset at the ferry pier')}
-            className="h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
+            className="h-9 w-full rounded-md border border-field bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60"
             aria-label={pt('Alt text')}
           />
           {ai && (
@@ -102,13 +102,13 @@ export function ImageDialog({
           </div>
           {purpose === 'body' && (
             <label className="grid gap-1.5">
-              <span className="text-[0.8125rem] font-medium text-muted-foreground">{pt('Caption (optional)')}</span>
+              <span className="text-ui font-medium text-muted-foreground">{pt('Caption (optional)')}</span>
               <input
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
                 maxLength={200}
                 placeholder={pt('Shown under the image; for example a credit or an explanation')}
-                className="h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
+                className="h-9 w-full rounded-md border border-field bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60"
               />
             </label>
           )}

@@ -1,7 +1,7 @@
 ---
 import { panelTag, pt } from '../../lib/pt';
 import Rich from '../../components/admin/Rich.astro';
-import SectionTabs from '../../components/admin/SectionTabs.astro';
+import Sections, { type Section } from '../../components/admin/Sections.astro';
 import Issues from '../../components/admin/newsletter/Issues.astro';
 import People, { type ImportView } from '../../components/admin/newsletter/People.astro';
 import Growth from '../../components/admin/newsletter/Growth.astro';
@@ -26,6 +26,8 @@ const SECTIONS = ['issues', 'subscribers', 'growth', 'welcome', 'setup'] as cons
 const meta = { ip: Astro.locals.ip, userAgent: Astro.request.headers.get('user-agent') };
 const q = Astro.url.searchParams;
 const section = SECTIONS.find((s) => s === q.get('section')) ?? 'issues';
+// Telefonda bölüm seçilmemişse sayılar ve bölüm listesi, seçilmişse yalnızca o bölüm gösterilir.
+const explicit = q.has('section') || q.has('page') || Astro.request.method === 'POST';
 const MAX_FILE = 5_000_000;
 let imported: ImportView | null = null;
 let importError = '';
@@ -91,17 +93,18 @@ const mode = newsletterMode();
 const card = 'rounded-2xl border bg-card shadow-tile';
 const n = (x: number) => x.toLocaleString(panelTag());
 const sent = stepSentCounts();
-const tabs = [
-  { key: 'issues', label: pt('Issues'), icon: Send },
-  { key: 'subscribers', label: pt('Subscribers ##list'), icon: Users },
-  { key: 'growth', label: pt('Growth'), icon: TrendingUp },
-  { key: 'welcome', label: pt('Welcome emails'), icon: Sprout },
-  { key: 'setup', label: pt('Setup ##newsletter'), icon: Settings2 },
-].map((x) => ({ label: x.label, icon: x.icon, href: adm(x.key === 'issues' ? '/subscribers' : `/subscribers?section=${x.key}`), current: x.key === section }));
+const tabs: Section[] = [
+  { slug: 'issues', label: pt('Issues'), icon: Send, hint: pt('Queued and sent emails') },
+  { slug: 'subscribers', label: pt('Subscribers ##list'), icon: Users, hint: pt('List, search, import'), state: counts.all.toLocaleString(panelTag()) },
+  { slug: 'growth', label: pt('Growth'), icon: TrendingUp, hint: pt('Sign-ups and where they come from') },
+  { slug: 'welcome', label: pt('Welcome emails'), icon: Sprout, hint: pt('Emails new subscribers get') },
+  { slug: 'setup', label: pt('Setup ##newsletter'), icon: Settings2, hint: pt('Sending address and checks') },
+];
 ---
 <Admin title={pt('Newsletter')} current="aboneler">
-  <a slot="actions" href={adm('/newsletter/new')} class="btn small"><PenLine className="size-4" />{pt('New newsletter')}</a>
-  <div class="grid gap-4">
+  <a slot="actions" href={adm('/newsletter/new')} class="btn"><PenLine className="size-4" />{pt('New newsletter')}</a>
+  <Sections base="/subscribers" sections={tabs} current={section} explicit={explicit} class="gap-4">
+    <Fragment slot="intro">{section === 'issues' && <div class="grid gap-4">
     {(off || !mailReady) && (
       <p class="notice">
         {off
@@ -119,7 +122,7 @@ const tabs = [
         <div class:list={[card, k.tone, 'yuzey-ton flex flex-col gap-3 p-3 sm:p-4']}>
           <span class="ikon-kutu size-8 rounded-lg sm:size-9"><k.icon /></span>
           <span class="flex flex-1 flex-col-reverse justify-end gap-1">
-            <dt class="text-xs leading-snug font-medium text-muted-foreground sm:text-[0.8125rem]">{k.label}</dt>
+            <dt class="text-xs leading-snug font-medium text-muted-foreground sm:text-ui">{k.label}</dt>
             <dd class="tnum text-3xl leading-none font-extrabold tracking-tight [font-stretch:86%]">{n(k.value)}</dd>
           </span>
         </div>
@@ -132,10 +135,10 @@ const tabs = [
         {!off && <> · {mode !== 'each' ? <><Rich text={mode === 'monthly' ? pt('new posts go out <0>in the monthly digest</0> ({digestLabel})', { digestLabel: digestLabel() }) : pt('new posts go out <0>in the weekly digest</0> ({digestLabel})', { digestLabel: digestLabel() })} tags={[{ is: 'span', class: 'font-medium text-foreground' }]} /></> : <><Rich text={pt('each new post is announced <0>separately</0>')} tags={[{ is: 'span', class: 'font-medium text-foreground' }]} /></>}
           {' '}{pt('· “Announce to subscribers” starts {v1}', { v1: announceDefault() ? pt('on') : pt('off') })}</>}
       </span>
-      <a href={adm('/modules/newsletter')} class="inline-flex min-h-10 items-center gap-1 text-[0.8125rem] font-medium hover:underline">{pt('Newsletter settings')}<ArrowRight className="size-3.5" /></a>
+      <a href={adm('/modules/newsletter')} class="inline-flex min-h-10 items-center gap-1 text-ui font-medium hover:underline">{pt('Newsletter settings')}<ArrowRight className="size-3.5" /></a>
     </div>
 
-    <SectionTabs tabs={tabs} class="mb-0 lg:mb-0" />
+    </div>}</Fragment>
 
     {section === 'issues' && <Issues page={Number(q.get('page')) || 1} />}
     {section === 'subscribers' && <People imported={imported} importError={importError} notice={NOTICE[q.get('done') ?? ''] ?? ''} />}
@@ -145,5 +148,5 @@ const tabs = [
         languages={adminLanguages().map((l) => ({ code: l.code, name: l.name, enabled: l.enabled, dir: l.dir }))} main={defaultLocale()} first={newsletterSettings().welcome === true} settingsHref={adm('/modules/newsletter')} testEmail={env.adminEmail ?? ''} />
     )}
     {section === 'setup' && <Setup />}
-  </div>
+  </Sections>
 </Admin>

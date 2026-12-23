@@ -21,7 +21,7 @@ export function PageTemplates({ onPick }: { onPick: (t: PageTemplate) => void })
           const c = CARD[t.key];
           return (
             <li key={t.key}>
-              <button type="button" onClick={() => onPick(t)} className="flex size-full items-start gap-3 rounded-xl border bg-card p-3 text-start shadow-tile hover:border-ring hover:bg-accent">
+              <button type="button" onClick={() => onPick(t)} className="flex size-full items-start gap-3 rounded-lg border bg-card p-3 text-start shadow-tile hover:border-ring hover:bg-accent">
                 <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><c.icon className="size-4" /></span>
                 <span className="grid min-w-0 gap-0.5">
                   <span className="text-sm font-medium">{c.label()}</span>

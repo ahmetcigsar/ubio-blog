@@ -75,4 +75,4 @@ export function useDragSort<T>(items: T[], idOf: (item: T) => number, setItems: 
 }
 
 /** Tutamaç düğmesinin ortak görünümü: dokunmatikte 40 piksel, sayfa kaydırmasını engeller. */
-export const HANDLE_CLASS = 'grid h-11 w-8 shrink-0 touch-none place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none';
+export const HANDLE_CLASS = 'grid h-11 w-8 shrink-0 touch-none place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:outline-none';

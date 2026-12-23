@@ -1,6 +1,7 @@
 import { pt } from '@/lib/pt';
 import { Check, CircleDashed, Copy, MessageSquareOff, Play } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useHold } from '@/components/admin/useHold';
 import { zonedDay } from '../../../lib/time';
 import { clock, monthName, pixels, size, Thumb } from './shared';
 import { isPicture, type Asset } from './types';
@@ -49,13 +50,18 @@ export interface GridProps {
 /** Görsellerin listesi: kare, özgün oranlı ya da satır satır. */
 export function AssetGrid(props: GridProps) {
   const { items, by, look } = props;
+  // Telefonda görsele basılı tutmak seçimi başlatır; sonrasında dokunmak seçer.
+  const hold = useHold(
+    (el) => { const id = el.closest<HTMLElement>('[data-asset]')?.dataset.asset; return items.find((a) => a.id === id); },
+    (a) => props.onToggle(a, false),
+  );
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-6 pointer-coarse:[-webkit-touch-callout:none]" {...hold}>
       {sectionsOf(items, by).map((s) => (
         <section key={s.key} aria-label={s.title || undefined}>
           {s.title && <h2 className="mb-2 text-sm font-semibold">{s.title}</h2>}
           {look.layout === 'list' ? (
-            <ul className="overflow-hidden rounded-xl border bg-card shadow-tile">{s.items.map((a) => <Row key={a.id} a={a} {...props} />)}</ul>
+            <ul className="overflow-hidden rounded-lg border bg-card shadow-tile">{s.items.map((a) => <Row key={a.id} a={a} {...props} />)}</ul>
           ) : look.layout === 'ratio' ? (
             <ul className="flex flex-wrap gap-2">
               {s.items.map((a) => {
@@ -97,6 +103,8 @@ function Mark({ a, on, selecting, onToggle, className }: { a: Asset; on: boolean
   return (
     <button
       type="button"
+      // Görselin kendisi de dokununca seçilir: işaret küçük kalabilir.
+      data-kucuk
       role="checkbox"
       aria-checked={on}
       aria-label={pt('Select {name}', { name: nameOf(a) })}
@@ -128,17 +136,17 @@ function Tile({ a, className, ...p }: GridProps & { a: Asset; className?: string
         aria-pressed={p.selecting ? on : undefined}
         aria-current={p.openId === a.id || undefined}
         style={{ backgroundColor: a.color ?? undefined }}
-        className={cn('relative block scroll-mt-20 scroll-mb-6 touch-manipulation overflow-hidden rounded-xl bg-muted text-start outline-none select-none', className)}
+        className={cn('relative block scroll-mt-20 scroll-mb-6 touch-manipulation overflow-hidden rounded-lg bg-muted text-start outline-none select-none', className)}
       >
         <Thumb asset={a} className="size-full" />
         {!a.thumb && <span className="absolute inset-x-3 bottom-8 line-clamp-2 text-center text-xs break-all text-muted-foreground">{a.name ?? a.alt}</span>}
         {a.kind === 'video' && (
-          <span className="tnum absolute end-2 top-2 flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[0.7rem] font-medium text-white"><Play className="size-3 fill-current" />{a.duration ? clock(a.duration) : ''}</span>
+          <span className="tnum absolute end-2 top-2 flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-2xs font-medium text-white"><Play className="size-3 fill-current" />{a.duration ? clock(a.duration) : ''}</span>
         )}
         {/* Ad, ölçü ve boyut üzerine gelince görünür. */}
         <span className="pointer-events-none absolute inset-x-0 bottom-0 grid gap-0.5 bg-linear-to-t from-black/75 to-transparent px-2.5 pt-8 pb-2 text-white opacity-0 transition-opacity group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 pointer-coarse:hidden">
           <span className="truncate pe-12 text-xs font-medium">{a.name ?? a.alt}</span>
-          <span className="tnum truncate pe-12 text-[0.7rem] text-white/80">{facts}</span>
+          <span className="tnum truncate pe-12 text-2xs text-white/80">{facts}</span>
         </span>
         {flags.length > 0 && (
           <span className="absolute end-2 bottom-2 flex gap-1">
@@ -146,8 +154,8 @@ function Tile({ a, className, ...p }: GridProps & { a: Asset; className?: string
           </span>
         )}
         {/* Çerçeve görselin içindedir: ekran dışındaki kutular kırpılırken kenarı kesilmez. */}
-        <span className={cn('pointer-events-none absolute inset-0 rounded-xl ring-1 ring-black/10 ring-inset dark:ring-white/10', (on || p.openId === a.id) && 'ring-[3px] ring-primary dark:ring-primary', !on && p.cursorId === a.id && 'ring-[3px] ring-ring/70 dark:ring-ring/70', on && 'bg-primary/15')} />
-        <span className="pointer-events-none absolute inset-0 rounded-xl ring-ring ring-inset [button:focus-visible>&]:ring-[3px]" />
+        <span className={cn('pointer-events-none absolute inset-0 rounded-lg ring-1 ring-black/10 ring-inset dark:ring-white/10', (on || p.openId === a.id) && 'ring-[3px] ring-primary dark:ring-primary', !on && p.cursorId === a.id && 'ring-[3px] ring-ring/60 dark:ring-ring/60', on && 'bg-primary/20')} />
+        <span className="pointer-events-none absolute inset-0 rounded-lg ring-ring ring-inset [button:focus-visible>&]:ring-[3px]" />
       </button>
       <Mark a={a} on={on} selecting={p.selecting} onToggle={p.onToggle} className="absolute start-2 top-2" />
     </>
@@ -159,11 +167,11 @@ function Row({ a, ...p }: GridProps & { a: Asset }) {
   return (
     <li className={cn('group/tile relative flex items-center gap-3 border-b px-3 py-2 last:border-b-0 [content-visibility:auto] [contain-intrinsic-size:auto_3.75rem]', on ? 'bg-primary/10' : p.openId === a.id ? 'bg-accent' : p.cursorId === a.id && 'bg-muted')}>
       <Mark a={a} on={on} selecting={p.selecting} onToggle={p.onToggle} className="absolute start-5.5 top-1/2 z-10 -translate-y-1/2" />
-      <button type="button" data-asset={a.id} onClick={(e) => pressed(e, a, p)} aria-pressed={p.selecting ? on : undefined} aria-current={p.openId === a.id || undefined} className="flex min-w-0 flex-1 scroll-my-20 items-center gap-3 rounded-md text-start text-sm outline-none select-none focus-visible:ring-[3px] focus-visible:ring-ring/40">
+      <button type="button" data-asset={a.id} onClick={(e) => pressed(e, a, p)} aria-pressed={p.selecting ? on : undefined} aria-current={p.openId === a.id || undefined} className="flex min-w-0 flex-1 scroll-my-20 items-center gap-3 rounded-md text-start text-sm outline-none select-none focus-visible:ring-[3px] focus-visible:ring-ring/60">
         <Thumb asset={a} className="size-11 shrink-0 rounded-md" />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{a.name || nameOf(a)}</span>
-          <span className={cn('block truncate text-xs', a.alt || !isPicture(a) ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-400')}>{a.alt || (isPicture(a) ? pt('No alt text') : '')}</span>
+          <span className={cn('block truncate text-xs', a.alt || !isPicture(a) ? 'text-muted-foreground' : 'text-caution')}>{a.alt || (isPicture(a) ? pt('No alt text') : '')}</span>
         </span>
         <span className="hidden w-40 shrink-0 truncate text-xs text-muted-foreground md:block">{a.uses[0] ? `${a.uses[0].label}${a.uses.length > 1 ? ` +${a.uses.length - 1}` : ''}` : pt('Not in use')}</span>
         <span className="tnum hidden w-24 shrink-0 text-end text-xs text-muted-foreground sm:block">{pixels(a) || (a.duration ? clock(a.duration) : '')}</span>

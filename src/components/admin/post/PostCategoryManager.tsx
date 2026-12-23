@@ -2,12 +2,13 @@ import { pt } from '@/lib/pt';
 import { useSiteHost } from '../useSiteHost';
 import { api } from '@/components/admin/api';
 import { useMemo, useRef, useState } from 'react';
-import { ExternalLink, GripVertical, Loader2, Plus, Trash2 } from 'lucide-react';
+import { ExternalLink, FolderTree, GripVertical, Loader2, Plus, Trash2 } from 'lucide-react';
 import { HANDLE_CLASS, useDragSort } from '@/components/admin/useDragSort';
 import { toast } from 'sonner';
 import type { PostCategoryRow } from '@/lib/server/post-categories';
 import { defaultLocale, fallbacks } from '@/lib/locale';
 import { slugify as toSlug } from '@/lib/format';
+import { EmptyState } from '@/components/admin/ListBar';
 import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
@@ -20,8 +21,8 @@ interface Form extends Fields {
   i18n: Record<string, Partial<Fields>>;
 }
 
-const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
-const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+const label = 'text-ui font-medium text-muted-foreground';
 
 const blank: Form = { id: null, title: '', slug: '', intro: '', i18n: {} };
 const toForm = (c: PostCategoryRow): Form => ({ id: c.id, title: c.title, slug: c.slug, intro: c.intro ?? '', i18n: structuredClone(c.i18n ?? {}) });
@@ -123,23 +124,22 @@ export default function PostCategoryManager({ initial, languages, bases }: { ini
       </div>
 
       {rows.length === 0 ? (
-        <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
-          <p className="font-medium">{pt('No categories yet')}</p>
-          <p className="mt-1 max-w-sm text-sm text-muted-foreground">{pt('Group your posts by subject: Technology, Travel, Notes…')}</p>
-        </div>
+        <EmptyState icon={<FolderTree />} title={pt('No categories yet')} text={pt('Group your posts by subject: Technology, Travel, Notes…')}>
+          <Button onClick={() => open(blank)}><Plus />{pt('New category')}</Button>
+        </EmptyState>
       ) : (
         <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
           {rows.map((c, i) => (
-            <li key={c.id} ref={sort.rowRef(c.id)} className={cn('flex items-center gap-1.5 border-b bg-card py-1.5 pe-1.5 ps-1 last:border-b-0 sm:gap-3 sm:pe-3', sort.dragId === c.id && 'relative z-10 shadow-lg ring-2 ring-ring/40')}>
+            <li key={c.id} ref={sort.rowRef(c.id)} className={cn('flex items-center gap-1.5 border-b bg-card py-1.5 pe-1.5 ps-1 last:border-b-0 sm:gap-3 sm:pe-3', sort.dragId === c.id && 'relative z-10 shadow-lg ring-2 ring-ring/60')}>
               <button type="button" {...sort.handle(c.id, i)} className={cn(HANDLE_CLASS, sort.dragId === c.id ? 'cursor-grabbing' : 'cursor-grab')} aria-label={pt('{title}: drag to move, or use the arrow keys', { title: c.title })}>
                 <GripVertical className="size-4" />
               </button>
               <button type="button" onClick={() => open(toForm(c))} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-start hover:bg-accent">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{c.title}</span>
-                  <span className="adres block truncate text-[0.8125rem] text-muted-foreground">{shown.map((l) => `${bases[l.code] ?? ''}/${rowSlug(c, l.code)}`).join(' · ')}</span>
+                  <span className="adres block truncate text-ui text-muted-foreground">{shown.map((l) => `${bases[l.code] ?? ''}/${rowSlug(c, l.code)}`).join(' · ')}</span>
                 </span>
-                <span className="tnum w-20 shrink-0 text-end text-[0.8125rem] text-muted-foreground">{pt('{n} {n|post|posts}', { n: c.count })}</span>
+                <span className="tnum w-20 shrink-0 text-end text-ui text-muted-foreground">{pt('{n} {n|post|posts}', { n: c.count })}</span>
               </button>
               <Button variant="ghost" size="icon" className="size-10 sm:size-8" asChild><a href={c.path} target="_blank" rel="noopener" aria-label={pt('{title}: view on the site', { title: c.title })}><ExternalLink /></a></Button>
             </li>
@@ -168,7 +168,7 @@ export default function PostCategoryManager({ initial, languages, bases }: { ini
               </div>
 
               {current && (
-                <div className="grid gap-4 rounded-xl border px-4 py-3">
+                <div className="grid gap-4 rounded-lg border px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span><span className="block text-sm font-medium">{pt('Other languages')}</span><span className="block text-xs text-muted-foreground">{pt('A field left empty shows the English text or, if there is none, the text in the site’s default language.')}</span></span>
                     {others.length > 1 ? (

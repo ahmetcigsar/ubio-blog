@@ -19,21 +19,21 @@ const top = data.rows[0]?.n ?? 1;
     <p class="mt-4 text-sm text-muted-foreground">{pt('Appears here as data builds up.')}</p>
   ) : (
     <>
-      <div class="mt-4 grid grid-cols-[1fr_auto_auto_auto] gap-x-4 border-b pb-1.5 text-[0.7rem] font-medium text-muted-foreground">
+      <div class="mt-4 grid grid-cols-[1fr_auto_auto_auto] gap-x-4 border-b pb-1.5 text-2xs font-medium text-muted-foreground">
         <span>{pt('Page')}</span><span class="w-14 text-end">{pt('Views')}</span><span class="w-10 text-end">{pt('Share')}</span><span class="w-12 text-end">{pt('Change')}</span>
       </div>
       <ol class="grid">
         {data.rows.map((r) => (
           <li>
             <a href={r.path} target="_blank" rel="noopener" class="relative -mx-2 grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-4 overflow-hidden rounded-lg px-2 py-1.5 text-sm no-underline hover:bg-accent">
-              <span class="absolute inset-y-1 start-0 rounded-md bg-write/8" style={`width:${Math.round((r.n / top) * 100)}%`} aria-hidden="true"></span>
+              <span class="absolute inset-y-1 start-0 rounded-md bg-write/10" style={`width:${Math.round((r.n / top) * 100)}%`} aria-hidden="true"></span>
               <span class="relative min-w-0">
                 <span class="block truncate">{r.name}</span>
-                {r.name !== r.path && <span class="adres block truncate text-[0.7rem] text-muted-foreground">{r.path}</span>}
+                {r.name !== r.path && <span class="adres block truncate text-2xs text-muted-foreground">{r.path}</span>}
               </span>
               <span class="tnum relative w-14 text-end font-medium">{r.n.toLocaleString(panelTag())}</span>
               <span class="tnum relative w-10 text-end text-xs text-muted-foreground">{r.share.toLocaleString(panelTag(), { maximumFractionDigits: r.share < 10 ? 1 : 0 })}%</span>
-              <span class:list={['tnum relative w-12 text-end text-xs font-medium', r.isNew ? 'text-signal' : r.change === null ? 'text-muted-foreground' : r.change >= 0 ? 'text-read' : 'text-watch']}>
+              <span class:list={['tnum relative w-12 text-end text-xs font-medium', r.isNew ? 'text-info' : r.change === null ? 'text-muted-foreground' : r.change >= 0 ? 'text-success' : 'text-destructive']}>
                 {r.prev === null ? '—' : r.isNew ? pt('new') : `${r.change! >= 0 ? '+' : ''}${r.change}%`}
               </span>
             </a>

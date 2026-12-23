@@ -6,14 +6,15 @@ import { ArrowDown, ArrowUp, ExternalLink, Languages, Loader2, Plus, Trash2 } fr
 import { toast } from 'sonner';
 import type { LanguageRow } from '@/lib/server/languages';
 import { Button } from '@/components/admin/ui/button';
+import { PageActions } from '@/components/admin/PageActions';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { Progress } from '@/components/admin/ui/progress';
 import { Switch } from '@/components/admin/ui/switch';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/admin/ui/alert-dialog';
 import { Segmented } from '@/components/admin/ui/segmented';
 
-const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-[0.9375rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
-const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+const label = 'text-ui font-medium text-muted-foreground';
 
 /** Kod yazarken önerilen diller. */
 const COMMON = ['de', 'fr', 'es', 'it', 'pt', 'pt-BR', 'nl', 'ru', 'uk', 'pl', 'sv', 'da', 'no', 'fi', 'el', 'ar', 'fa', 'he', 'ja', 'ko', 'zh-Hans', 'zh-Hant', 'az', 'ka', 'ku'];
@@ -129,9 +130,9 @@ export default function LanguageManager({ initial, panel }: { initial: LanguageR
 
   return (
     <div className="grid gap-5">
-      <div className="flex flex-wrap items-center justify-end gap-3">
+      <PageActions>
         <Button onClick={() => { setAdding({ code: '', name: '', dir: 'ltr', dirTouched: false }); setError(''); }}><Plus />{pt('Add language')}</Button>
-      </div>
+      </PageActions>
 
       <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
         {rows.map((r, i) => {
@@ -149,7 +150,7 @@ export default function LanguageManager({ initial, panel }: { initial: LanguageR
                   {r.isDefault && <span className="rounded-full border px-2 py-0.5 text-xs font-medium">{pt('Default')}</span>}
                   {r.dir === 'rtl' && <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{pt('Right to left')}</span>}
                 </span>
-                <span className="mt-1.5 flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
+                <span className="mt-1.5 flex items-center gap-2 text-ui text-muted-foreground">
                   <Progress value={pct} className="h-1.5 w-28" aria-label={pt('{name}: share translated', { name: r.name })} />
                   <span className="tnum whitespace-nowrap">{pt('{translated} / {total} texts translated', { translated: r.translated, total: r.total })}</span>
                   {!r.isDefault && r.label !== r.name && <span className="hidden whitespace-nowrap lg:inline">· {r.label}</span>}
@@ -166,7 +167,7 @@ export default function LanguageManager({ initial, panel }: { initial: LanguageR
                     <Button variant="ghost" size="sm" onClick={() => setConfirm(null)}>{pt('Cancel')}</Button>
                   </>
                 )}
-                <label className="ms-2 flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
+                <label className="ms-2 flex items-center gap-2 text-ui text-muted-foreground">
                   <span className="hidden sm:inline">{r.enabled ? pt('On') : pt('Off')}</span>
                   <Switch checked={r.enabled} disabled={r.isDefault || busy === r.code} onCheckedChange={(v) => toggle(r, v)} aria-label={pt('{name}: show on the site', { name: r.name })} />
                 </label>
@@ -180,7 +181,7 @@ export default function LanguageManager({ initial, panel }: { initial: LanguageR
       <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border bg-card p-5 shadow-tile">
         <div className="min-w-0">
           <label htmlFor="panel-language" className="font-medium">{pt('Panel language')}</label>
-          <p id="panel-language-hint" className="text-[0.8125rem] text-muted-foreground">{pt('The language of this admin panel. Visitors are not affected.')}</p>
+          <p id="panel-language-hint" className="text-ui text-muted-foreground">{pt('The language of this admin panel. Visitors are not affected.')}</p>
         </div>
         <select id="panel-language" aria-describedby="panel-language-hint" value={panelLocale()} disabled={busy !== null} onChange={(e) => void setPanel(e.target.value)} className={`${field} max-sm:h-11 sm:w-52`}>
           {panel.map((l) => <option key={l.code} value={l.code} lang={l.code}>{l.name}</option>)}

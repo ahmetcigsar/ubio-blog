@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { SCORE_LABEL, scoreTone, type CheckStatus, type SeoReport } from '@/lib/seo-analysis';
 import { plainCommas } from '@/lib/words';
 
-export const TONE_VAR: Record<CheckStatus, string> = { good: 'var(--read)', ok: 'var(--caution)', bad: 'var(--destructive)' };
+export const TONE_VAR: Record<CheckStatus, string> = { good: 'var(--success)', ok: 'var(--caution)', bad: 'var(--destructive)' };
 const ICON = { good: CircleCheck, ok: CircleAlert, bad: CircleX };
 
 /** Puan halkası: 0–100, renk puana göre. */
@@ -20,7 +20,7 @@ export function ScoreRing({ score, size = 44, label = true }: { score: number; s
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--muted)" strokeWidth={4} />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={tone} strokeWidth={4} strokeLinecap="round" strokeDasharray={`${(len * score) / 100} ${len}`} />
       </svg>
-      {label && <span className="tnum absolute text-[0.8125rem] font-semibold">{score}</span>}
+      {label && <span className="tnum absolute text-ui font-semibold">{score}</span>}
     </span>
   );
 }
@@ -50,7 +50,7 @@ export function SeoPanel({ report, keyword, onKeyword, suggestions, locale, page
   const tone = scoreTone(report.score);
   // Ağırlığı olmayan (bilgi amaçlı) denetimler öneri sayılmaz: ör. isteğe bağlı odak kelime.
   const issues = report.groups.flatMap((g) => g.checks).filter((c) => c.status !== 'good' && c.weight > 0).length;
-  const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+  const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
   const current = keyword.split(',').map((k) => k.trim().toLocaleLowerCase(locale)).filter(Boolean);
   const offer = suggestions.filter((s) => !current.includes(s.toLocaleLowerCase(locale))).slice(0, 5);
 
@@ -65,14 +65,14 @@ export function SeoPanel({ report, keyword, onKeyword, suggestions, locale, page
       </div>
 
       <label className="grid gap-1.5">
-        <span className="text-[0.8125rem] font-medium text-muted-foreground">{pt('Focus keyword')}</span>
+        <span className="text-ui font-medium text-muted-foreground">{pt('Focus keyword')}</span>
         <input value={keyword} onChange={(e) => onKeyword(plainCommas(e.target.value))} maxLength={200} placeholder={KEYWORD_HINT[locale] ?? KEYWORD_HINT.en} className={field} />
         <span className="text-xs text-muted-foreground">{page ? pt('Optional: the search you want this page to be found for. You can enter several separated by commas; the score uses the first.') : pt('Optional: the search you want this post to be found for. Filling it in turns on the keyword checks; you can enter several separated by commas, and the score uses the first.')}</span>
         {offer.length > 0 && (
           <span className="flex flex-wrap items-center gap-1" aria-label={pt('Suggested from tags')}>
             <span className="text-xs text-muted-foreground">{pt('From tags:')}</span>
             {offer.map((t) => (
-              <button key={t} type="button" onClick={() => onKeyword(current.length ? `${keyword.replace(/,\s*$/, '')}, ${t}` : t)} className="rounded-full border border-dashed px-2 py-0.5 text-xs text-muted-foreground hover:border-solid hover:text-foreground">
+              <button key={t} type="button" onClick={() => onKeyword(current.length ? `${keyword.replace(/,\s*$/, '')}, ${t}` : t)} className="rounded-full border border-dashed px-2 py-0.5 text-xs pointer-coarse:h-10 pointer-coarse:px-3.5 text-muted-foreground hover:border-solid hover:text-foreground">
                 + {t}
               </button>
             ))}
@@ -91,11 +91,11 @@ export function SeoPanel({ report, keyword, onKeyword, suggestions, locale, page
                 type="button"
                 onClick={() => setOpen((o) => ({ ...o, [g.id]: !isOpen }))}
                 aria-expanded={isOpen}
-                className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm font-medium hover:bg-accent/60"
+                className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm font-medium hover:bg-accent/50 pointer-coarse:min-h-11"
               >
                 <span className="flex-1">{g.title}</span>
-                {bad > 0 && <span className="tnum rounded-full px-1.5 text-[0.7rem] font-semibold text-white dark:text-black" style={{ background: TONE_VAR.bad }}>{bad}</span>}
-                {ok > 0 && <span className="tnum rounded-full px-1.5 text-[0.7rem] font-semibold text-white dark:text-black" style={{ background: TONE_VAR.ok }}>{ok}</span>}
+                {bad > 0 && <span className="tnum rounded-full px-1.5 text-2xs font-semibold text-white dark:text-black" style={{ background: TONE_VAR.bad }}>{bad}</span>}
+                {ok > 0 && <span className="tnum rounded-full px-1.5 text-2xs font-semibold text-white dark:text-black" style={{ background: TONE_VAR.ok }}>{ok}</span>}
                 {!bad && !ok && <CircleCheck className="size-4" style={{ color: TONE_VAR.good }} aria-label={pt('OK')} />}
                 <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', isOpen && 'rotate-180')} />
               </button>
@@ -104,7 +104,7 @@ export function SeoPanel({ report, keyword, onKeyword, suggestions, locale, page
                   {g.checks.map((c) => {
                     const Icon = ICON[c.status];
                     return (
-                      <li key={c.id} className="flex gap-2 text-[0.8125rem] leading-snug">
+                      <li key={c.id} className="flex gap-2 text-ui leading-snug">
                         <Icon className="mt-px size-4 shrink-0" style={{ color: TONE_VAR[c.status] }} aria-label={c.status === 'good' ? pt('OK') : c.status === 'ok' ? pt('Could be improved') : pt('Missing')} />
                         <span className="grid gap-0.5">
                           <span>{c.label}</span>
@@ -132,7 +132,7 @@ export function LengthMeter({ value, min, max, hard }: { value: number; min: num
       <span className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
         <span className="block h-full rounded-full transition-[width]" style={{ width: `${pct}%`, background: TONE_VAR[status] }} />
       </span>
-      <span className="tnum text-[0.7rem]" style={{ color: status === 'good' ? 'var(--muted-foreground)' : TONE_VAR[status] }}>
+      <span className="tnum text-2xs" style={{ color: status === 'good' ? 'var(--muted-foreground)' : TONE_VAR[status] }}>
         {pt('{value} {value|character|characters} · recommended {min}–{max}', { value, min, max })}
       </span>
     </span>
@@ -174,14 +174,14 @@ export function LinkSuggestions({ pool, postId, locale, body, tags, keyword, pag
   };
   return (
     <div className="mt-3.5 grid gap-1.5 border-t pt-3.5">
-      <span className="text-[0.8125rem] font-medium text-muted-foreground">{pt('Internal link suggestions')}</span>
+      <span className="text-ui font-medium text-muted-foreground">{pt('Internal link suggestions')}</span>
       {ranked.length === 0 ? (
         <span className="text-xs text-muted-foreground">{page ? pt('Nothing matches the text yet. Suggestions appear as the page grows.') : pt('No posts match the text and tags. Suggestions appear as the post grows.')}</span>
       ) : (
         <ul className="grid gap-1">
           {ranked.map((p) => (
             <li key={p.path}>
-              <button type="button" onClick={() => copy(p)} title={pt('Copy the Markdown link')} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-[0.8125rem] hover:bg-accent">
+              <button type="button" onClick={() => copy(p)} title={pt('Copy the Markdown link')} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-ui hover:bg-accent pointer-coarse:min-h-10">
                 <span className="min-w-0 flex-1 truncate">{p.title}</span>
                 {copied === p.path ? <Check className="size-3.5 shrink-0" style={{ color: TONE_VAR.good }} /> : <Copy className="size-3.5 shrink-0 text-muted-foreground" />}
               </button>
@@ -203,9 +203,9 @@ export function SearchQueries({ rows, keyword, onKeyword, locale, page = false }
   const current = keyword.split(',').map((k) => k.trim().toLocaleLowerCase(locale)).filter(Boolean);
   return (
     <div className="mt-3.5 grid gap-1.5 border-t pt-3.5">
-      <span className="flex items-baseline justify-between gap-2"><span className="text-[0.8125rem] font-medium text-muted-foreground">{page ? pt('Searches that bring readers to this page') : pt('Searches that bring readers to this post')}</span><span className="text-[0.7rem] text-muted-foreground">{pt('Search Console · 90 days')}</span></span>
-      <table className="w-full text-[0.8125rem]">
-        <thead className="text-start text-[0.7rem] text-muted-foreground"><tr><th className="py-1 font-medium">{pt('Query')}</th><th className="py-1 text-end font-medium" title={pt('Clicks / impressions')}>{pt('Clicks ##short')}</th><th className="py-1 text-end font-medium" title={pt('Average position')}>{pt('Pos.')}</th></tr></thead>
+      <span className="flex items-baseline justify-between gap-2"><span className="text-ui font-medium text-muted-foreground">{page ? pt('Searches that bring readers to this page') : pt('Searches that bring readers to this post')}</span><span className="text-2xs text-muted-foreground">{pt('Search Console · 90 days')}</span></span>
+      <table className="w-full text-ui">
+        <thead className="text-start text-2xs text-muted-foreground"><tr><th className="py-1 font-medium">{pt('Query')}</th><th className="py-1 text-end font-medium" title={pt('Clicks / impressions')}>{pt('Clicks ##short')}</th><th className="py-1 text-end font-medium" title={pt('Average position')}>{pt('Pos.')}</th></tr></thead>
         <tbody>
           {rows.map((r) => {
             const used = current.includes(r.query.toLocaleLowerCase(locale));
@@ -234,8 +234,8 @@ export function KeywordRankChart({ rank, marks = [] }: { rank: KeywordRank | nul
   const pts = rank.points;
   const head = (
     <span className="flex items-baseline justify-between gap-2">
-      <span className="text-[0.8125rem] font-medium text-muted-foreground">{pt('Position for “{keyword}”', { keyword: rank.keyword })}</span>
-      <span className="text-[0.7rem] text-muted-foreground">{pt('Search Console · 90 days')}</span>
+      <span className="text-ui font-medium text-muted-foreground">{pt('Position for “{keyword}”', { keyword: rank.keyword })}</span>
+      <span className="text-2xs text-muted-foreground">{pt('Search Console · 90 days')}</span>
     </span>
   );
   if (pts.length < 2) {
@@ -266,7 +266,7 @@ export function KeywordRankChart({ rank, marks = [] }: { rank: KeywordRank | nul
         </svg>
         <span className="grid text-end">
           <span className="tnum text-lg font-bold leading-none">{last.toLocaleString(panelTag(), { maximumFractionDigits: 1 })}</span>
-          <span className="tnum text-[0.7rem]" style={{ color: diff > 0 ? TONE_VAR.good : diff < 0 ? TONE_VAR.bad : undefined }}>{diff > 0 ? `↑ ${diff}` : diff < 0 ? `↓ ${-diff}` : pt('no change')}</span>
+          <span className="tnum text-2xs" style={{ color: diff > 0 ? TONE_VAR.good : diff < 0 ? TONE_VAR.bad : undefined }}>{diff > 0 ? `↑ ${diff}` : diff < 0 ? `↓ ${-diff}` : pt('no change')}</span>
         </span>
       </div>
     </div>
@@ -282,7 +282,7 @@ export function IndexLine({ state }: { state: IndexState | null }) {
   if (!state) return null;
   const tone = state.verdict === 'PASS' ? TONE_VAR.good : state.verdict === 'FAIL' ? TONE_VAR.bad : TONE_VAR.ok;
   return (
-    <div className="mt-3.5 grid gap-0.5 border-t pt-3.5 text-[0.8125rem]">
+    <div className="mt-3.5 grid gap-0.5 border-t pt-3.5 text-ui">
       <span className="flex items-center gap-2"><span className="size-2 rounded-full" style={{ background: tone }} /><span className="font-medium">Google: {state.label}</span></span>
       <span className="text-xs text-muted-foreground">{[state.coverage, state.lastCrawl ? pt('last crawled {lastCrawl}', { lastCrawl: shortDate(state.lastCrawl) }) : null, pt('checked {date}', { date: shortDate(state.checked) })].filter(Boolean).join(' · ')}</span>
     </div>
@@ -304,7 +304,7 @@ export function ChangeImpact({ changes }: { changes: SeoChange[] }) {
   const n = (v: number) => v.toLocaleString(panelTag(), { maximumFractionDigits: 1 });
   return (
     <div className="mt-3.5 grid gap-1.5 border-t pt-3.5">
-      <span className="text-[0.8125rem] font-medium text-muted-foreground">{pt('Effect of changes')}</span>
+      <span className="text-ui font-medium text-muted-foreground">{pt('Effect of changes')}</span>
       <ul className="grid gap-1.5">
         {changes.map((c) => {
           const diff = c.before && c.after && c.before.perDay ? (c.after.perDay - c.before.perDay) / c.before.perDay : null;

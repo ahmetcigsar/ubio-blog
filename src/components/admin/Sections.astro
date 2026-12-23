@@ -1,0 +1,53 @@
+---
+import { pt } from '../../lib/pt';
+import { adm } from '../../lib/admin-path';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import SectionTabs from './SectionTabs.astro';
+/**
+ * Bölümlü panel sayfalarının tek gezinme düzeni (Site, Görünüm, SEO, Sistem, E-bülten).
+ * - Geniş ekranda bölümler üstte sekmedir; sayısı sekmelere sığmayan sayfada (`side`) solda gruplu menüdür.
+ * - Telefonda bölüm seçilmemişse (`explicit` değilse) dokunulabilir liste görünür; seçilince yalnızca o bölüm ve
+ *   üstünde "‹ bölüm adı" kalır.
+ * `intro` yuvası: yalnızca giriş ekranında (telefonda listenin, geniş ekranda ilk bölümün üstünde) duran özet.
+ */
+export interface Section {
+  slug: string;
+  label: string;
+  icon: LucideIcon;
+  /** Listede adın altındaki kısa açıklama. */
+  hint?: string;
+  group?: string;
+  /** Listede sağda görünen durum. */
+  state?: string;
+  /** Bölüm ilgi bekliyorsa noktasının rengi. */
+  dot?: string | null;
+}
+interface Props { base: string; sections: readonly Section[]; current: string; explicit: boolean; side?: boolean; class?: string }
+const { base, sections, current, explicit, side = false, class: extra } = Astro.props;
+const href = (slug: string) => adm(`${base}?section=${slug}`);
+const on = sections.find((x) => x.slug === current);
+---
+<div class:list={[side && 'grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]']}>
+  {!side && <SectionTabs class="max-lg:hidden" tabs={sections.map((x) => ({ href: href(x.slug), label: x.label, icon: x.icon, current: x.slug === current, dot: x.dot }))} />}
+  {Astro.slots.has('intro') && <div class:list={['has-[>*]:mb-6', explicit && 'max-lg:hidden']}><slot name="intro" /></div>}
+  <nav aria-label={pt('Section')} class:list={['bolum-nav', !side && 'lg:!hidden']} data-secili={explicit || undefined}>
+    {sections.map((x, i) => (
+      <>
+        {x.group && x.group !== sections[i - 1]?.group && <span class:list={['bolum-grup', i === 0 && 'pt-0']}>{x.group}</span>}
+        <a href={href(x.slug)} aria-current={x.slug === current ? 'page' : undefined}>
+          <x.icon className="size-4" />
+          <span class="grid min-w-0 flex-1"><span>{x.label}</span>{x.hint && <span class="bolum-ipucu">{x.hint}</span>}</span>
+          {x.state && <span class="max-w-[35%] shrink-0 truncate text-xs text-muted-foreground lg:hidden">{x.state}</span>}
+          {x.dot && <span class="size-2 shrink-0 rounded-full" style={`background: ${x.dot}`}><span class="sr-only">{pt('Needs attention')}</span></span>}
+          <ChevronRight className="bolum-ok !ms-0" />
+        </a>
+      </>
+    ))}
+  </nav>
+
+  <div class:list={['min-w-0', !explicit && 'max-lg:hidden']}>
+    <div class="bolum-baslik"><a href={adm(base)} aria-label={pt('All sections')}><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{on?.label}</h2></div>
+    <div class:list={['grid min-w-0 content-start', extra ?? 'gap-8 lg:gap-10']}><slot /></div>
+  </div>
+</div>

@@ -21,7 +21,7 @@ const open = Number.isInteger(file) && file > 0 ? { id: file, section: (['access
 ---
 <Admin title={pt('Downloads')} current="indirmeler" description={pt('Files you upload and share: open to everyone, by a hidden link, behind a password, or closed.')}>
   {off && (
-    <p class="mb-5 rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+    <p class="mb-5 rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground">
       <Rich text={pt('The Downloads module is off: no link works on the site. Switch it on under <0>Modules → Downloads</0>.')} tags={[{ is: 'a', href: adm('/modules/downloads'), class: 'font-medium text-foreground underline underline-offset-2' }]} />
     </p>
   )}

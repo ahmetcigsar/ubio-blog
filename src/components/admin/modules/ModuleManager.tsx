@@ -16,14 +16,14 @@ export default function ModuleManager({ initial }: { initial: ModuleView[] }) {
   return (
     <div className="grid max-w-3xl gap-6">
       {attention.length > 0 && (
-        <section className="overflow-hidden rounded-2xl border border-caution/40 bg-caution/10" aria-labelledby="h-eksik">
+        <section className="overflow-hidden rounded-2xl border ton-caution kutu-ton" aria-labelledby="h-eksik">
           <h2 id="h-eksik" className="px-4 pt-3.5 text-sm font-semibold sm:px-5">{pt('On, but not working yet')}</h2>
           <ul className="px-2 pb-2 pt-1 sm:px-3">
             {attention.map((def) => {
               const warn = view(def.key)!.status.warn!;
               return (
                 <li key={def.key}>
-                  <a href={warn.href} className="flex min-h-10 items-center gap-2 rounded-lg px-2 py-1.5 text-sm no-underline hover:bg-caution/15">
+                  <a href={warn.href} className="flex min-h-10 items-center gap-2 rounded-lg px-2 py-1.5 text-sm no-underline hover:bg-caution/20">
                     <span className="size-1.5 shrink-0 rounded-full bg-caution" aria-hidden="true" />
                     <span className="min-w-0 flex-1"><span className="font-medium">{def.title}</span><span className="text-muted-foreground"> · {warn.text}</span></span>
                     <ArrowRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
@@ -44,14 +44,14 @@ export default function ModuleManager({ initial }: { initial: ModuleView[] }) {
               if (!row) return null;
               const warn = row.status.state === 'attention';
               return (
-                <li key={def.key} className="relative flex items-center gap-3 px-4 py-3.5 has-[a:hover]:bg-muted/40 sm:px-5">
+                <li key={def.key} className="relative flex items-center gap-3 px-4 py-3.5 has-[a:hover]:bg-muted/50 sm:px-5">
                   <ModuleIcon view={row} />
                   <a href={moduleHref(def)} className="min-w-0 flex-1 no-underline after:absolute after:inset-0">
                     <span className="flex items-center gap-1 font-semibold">
                       {def.title}
                       <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
                     </span>
-                    <span className={cn('mt-0.5 flex items-center gap-1.5 text-[0.8125rem]', warn ? 'text-caution' : 'text-muted-foreground')}>
+                    <span className={cn('mt-0.5 flex items-center gap-1.5 text-ui', warn ? 'text-caution' : 'text-muted-foreground')}>
                       {warn && <span className="size-1.5 shrink-0 rounded-full bg-caution" aria-hidden="true" />}
                       <span className="truncate">{row.status.text}</span>
                     </span>

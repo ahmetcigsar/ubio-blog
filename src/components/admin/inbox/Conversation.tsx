@@ -31,18 +31,18 @@ export function MessageThread({ item, messages, onRetry }: { item: InboxItem; me
     <div className="mt-5 grid gap-3">
       {hidden > 0 && <Button size="sm" variant="ghost" className="justify-self-center" onClick={() => setAll(true)}><ChevronsUpDown />{pt('Show {n} earlier {n|message|messages}', { n: hidden })}</Button>}
       {entries.slice(hidden).map((e) => (
-        <article key={e.key} className={cn('min-w-0', e.mine ? 'rounded-lg border border-read/35 bg-read/8 px-3 py-2.5' : entries.length > 1 && 'rounded-lg border px-3 py-2.5')}>
+        <article key={e.key} className={cn('min-w-0', e.mine ? 'rounded-lg border ton-success kutu-ton px-3 py-2.5' : entries.length > 1 && 'rounded-lg border px-3 py-2.5')}>
           {(entries.length > 1 || (!e.mine && e.topic)) && (
             <p className="mb-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-              <span className={cn('font-medium', e.mine ? 'text-read' : 'text-foreground')}>{e.mine ? pt('You') : item.name}</span>{full(e.at)}
+              <span className={cn('font-medium', e.mine ? 'text-success' : 'text-foreground')}>{e.mine ? pt('You') : item.name}</span>{full(e.at)}
               {!e.mine && e.topic && <span className="rounded-full border px-2 py-0.5">{e.topic}</span>}
             </p>
           )}
-          <p className="text-[0.9375rem] leading-relaxed break-words whitespace-pre-line">{e.body}</p>
+          <p className="text-base leading-relaxed break-words whitespace-pre-line">{e.body}</p>
           {e.mine && <MailState status={e.reply.status} error={e.reply.error} onRetry={() => onRetry(e.reply.id)} />}
         </article>
       ))}
-      {item.repliedAt && !list.some((m) => m.replies.length) && <p className="text-xs text-read">{pt('You replied on {repliedAt}.', { repliedAt: full(item.repliedAt) })}</p>}
+      {item.repliedAt && !list.some((m) => m.replies.length) && <p className="text-xs text-success">{pt('You replied on {repliedAt}.', { repliedAt: full(item.repliedAt) })}</p>}
     </div>
   );
 }
@@ -65,16 +65,16 @@ function Entry({ c, canDelete, onSave, onDelete, onRetry }: { c: ThreadComment; 
   return (
     <div className="min-w-0">
       <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-        <span className={cn('font-medium', c.isAuthor ? 'text-read' : 'text-foreground')}>{c.isAuthor ? pt('You') : c.name}</span> · {ago(c.createdAt)}
+        <span className={cn('font-medium', c.isAuthor ? 'text-success' : 'text-foreground')}>{c.isAuthor ? pt('You') : c.name}</span> · {ago(c.createdAt)}
         {c.status === 'pending' && ` · ${STATUS.pending.label}`}
         {c.isAuthor && (
           <span className="inline-flex">
-            <Button size="icon-xs" variant="ghost" className="pointer-coarse:size-9" onClick={() => setText(c.body)} aria-label={pt('Edit your reply')} title={pt('Edit your reply')}><Pencil /></Button>
-            {canDelete && <Button size="icon-xs" variant="ghost" className="hover:text-destructive pointer-coarse:size-9" onClick={() => onDelete(c.id)} aria-label={pt('Delete your reply')} title={pt('Delete your reply')}><Trash2 /></Button>}
+            <Button size="icon-xs" variant="ghost" className="pointer-coarse:size-10" onClick={() => setText(c.body)} aria-label={pt('Edit your reply')} title={pt('Edit your reply')}><Pencil /></Button>
+            {canDelete && <Button size="icon-xs" variant="ghost" className="hover:text-destructive pointer-coarse:size-10" onClick={() => onDelete(c.id)} aria-label={pt('Delete your reply')} title={pt('Delete your reply')}><Trash2 /></Button>}
           </span>
         )}
       </p>
-      <p className="mt-0.5 text-[0.8125rem] break-words whitespace-pre-line">{c.body}</p>
+      <p className="mt-0.5 text-ui break-words whitespace-pre-line">{c.body}</p>
       {c.mailStatus && <MailState status={c.mailStatus} onRetry={() => onRetry(c.id)} />}
     </div>
   );
@@ -91,7 +91,7 @@ export function CommentThread({ item, thread, children, ...actions }: { item: In
   return (
     <>
       {parent && (
-        <div className="mt-5 space-y-3 rounded-lg border bg-muted/40 px-3 py-2.5 text-muted-foreground">
+        <div className="mt-5 space-y-3 rounded-lg border bg-muted/50 px-3 py-2.5 text-muted-foreground">
           <p className="text-xs">{pt('In reply to {name}', { name: parent.isAuthor ? pt('You') : parent.name })}</p>
           {/* Asıl yorum silinirse altındaki bütün konuşma da silinir: buradan yalnızca düzeltilir. */}
           <Entry c={parent} canDelete={false} {...actions} />

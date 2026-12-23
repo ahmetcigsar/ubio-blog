@@ -90,7 +90,7 @@ export function FindBar({ area, value, onClose }: { area: React.RefObject<HTMLTe
       step(e.shiftKey ? -1 : 1);
     }
   };
-  const box = 'h-8 min-w-0 flex-1 rounded-md border border-input bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+  const box = 'h-8 min-w-0 flex-1 rounded-md border border-field bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
   const btn = 'grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40';
   const text = 'h-8 shrink-0 rounded-md border px-2.5 text-sm hover:bg-accent disabled:opacity-40';
 

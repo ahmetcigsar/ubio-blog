@@ -114,9 +114,9 @@ export default function ThemeManager({ initial, previewing, maxMb }: { initial: 
       )}
       {error && <p className="notice error" role="alert">{error}</p>}
       {warned && (
-        <div className="grid gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-sm" role="status">
+        <div className="grid gap-1.5 rounded-lg border ton-caution kutu-ton p-3.5 text-sm" role="status">
           <p className="flex items-center gap-2 font-medium"><TriangleAlert className="size-4 shrink-0" />{pt('{name} is installed, but some text may be hard to read', { name: warned.name })}</p>
-          <ul className="grid list-disc gap-1 ps-9 text-[0.8125rem]">{warned.list.map((w) => <li key={w}>{w}</li>)}</ul>
+          <ul className="grid list-disc gap-1 ps-9 text-ui">{warned.list.map((w) => <li key={w}>{w}</li>)}</ul>
         </div>
       )}
 
@@ -124,7 +124,7 @@ export default function ThemeManager({ initial, previewing, maxMb }: { initial: 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
           <span className="block aspect-[16/9] w-32 shrink-0 overflow-hidden rounded-lg border sm:w-44">{picture(current)}</span>
           <div className="grid min-w-32 flex-1 gap-0.5">
-            <h3 className="truncate text-[0.9375rem] font-semibold">{current?.name ?? builtIn}</h3>
+            <h3 className="truncate text-base font-semibold">{current?.name ?? builtIn}</h3>
             {current ? meta(current) : <p className="text-xs text-muted-foreground">{pt('The look the software comes with')}</p>}
             <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium"><Check className="size-3.5" />{pt('In use')}</p>
           </div>
@@ -157,7 +157,7 @@ export default function ThemeManager({ initial, previewing, maxMb }: { initial: 
                     <div className="grid min-w-0 content-start gap-0.5">
                       <h3 className="truncate text-sm font-semibold">{t.name}</h3>
                       {meta(t)}
-                      {t.description && <p className="mt-1 line-clamp-2 text-[0.8125rem]">{t.description}</p>}
+                      {t.description && <p className="mt-1 line-clamp-2 text-ui">{t.description}</p>}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {activateButton(t.id, t.name)}

@@ -6,7 +6,8 @@ import { adm } from '../../lib/admin-path';
 // Bölümler ?section= ile seçilir ve components/admin/seo altındaki bileşenlerdir; her bölüm kendi verisini yükler.
 // Bu sayfa yalnızca bölüm menüsünü ve formların kaydını (POST) yönetir.
 import Admin from '../../layouts/Admin.astro';
-import { BadgeCheck, Bot, Braces, ChartLine, FileX, Gauge, Heading, ScanSearch, SearchCheck, TableProperties, Waypoints, ChevronLeft, ChevronRight } from 'lucide-react';
+import Sections from '../../components/admin/Sections.astro';
+import { BadgeCheck, Bot, Braces, ChartLine, FileX, Gauge, Heading, ScanSearch, SearchCheck, TableProperties, Waypoints } from 'lucide-react';
 import { setSetting } from '../../lib/server/content';
 import { adminLanguages, allLanguages, displayName, settingKey } from '../../lib/i18n';
 import { moduleOn } from '../../lib/server/modules';
@@ -253,22 +254,7 @@ const langs = adminLanguages().map((l) => ({ ...l, label: displayName(l.code, pa
 const saved = Astro.url.searchParams.has('saved') && !error;
 ---
 <Admin title="SEO" current="seo" wide>
-  <div class="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
-    <nav aria-label={pt('Section')} class="bolum-nav" data-secili={explicit || undefined}>
-      {SECTIONS.map((x, i) => (
-        <>
-        {x.group !== SECTIONS[i - 1]?.group && <span class:list={['bolum-grup', i === 0 && 'pt-0']}>{x.group}</span>}
-        <a href={adm(`/seo?section=${x.slug}`)} aria-current={x.key === section ? 'page' : undefined}>
-          <x.icon className="size-4" />
-          <span class="grid min-w-0 flex-1"><span>{x.label}</span><span class="bolum-ipucu">{x.hint}</span></span>
-          <ChevronRight className="bolum-ok" />
-        </a>
-        </>
-      ))}
-    </nav>
-
-    <div class:list={['grid min-w-0 content-start gap-4', !explicit && 'max-lg:hidden']}>
-      <div class="bolum-baslik"><a href={adm('/seo')} aria-label={pt('All sections')}><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
+  <Sections base="/seo" sections={SECTIONS} current={slugOf(section)} explicit={explicit} side class="gap-4">
       {!active && (
         <p class="notice error" role="status">
           <Rich text={pt('The SEO module is off: you can save settings, but the site runs on built-in defaults (verification codes and redirects stay active). Switch it on under <0>Modules</0>.')} tags={[{ is: 'a', href: adm('/modules'), class: 'underline underline-offset-2' }]} />
@@ -290,6 +276,5 @@ const saved = Astro.url.searchParams.has('saved') && !error;
       {section === 'dogrulama' && <Verify />}
       {section === 'yonlendirmeler' && <Redirects form={redirectForm} />}
       {section === '404' && <NotFound />}
-    </div>
-  </div>
+  </Sections>
 </Admin>

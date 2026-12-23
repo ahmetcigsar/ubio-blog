@@ -1,12 +1,14 @@
 import { panelTag, pt } from '@/lib/pt';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check, CopyPlus, CornerDownRight, Ellipsis, ExternalLink, Eye, EyeOff, FileText, Link2, LockKeyhole, Mail, Menu, PenLine, Plus, RotateCcw, Search, ShieldCheck, Trash2, TrendingDown, TrendingUp, Undo2, UserRound,
+  Check, CopyPlus, CornerDownRight, Ellipsis, ExternalLink, Eye, EyeOff, FileText, Link2, LockKeyhole, Mail, Menu, PenLine, Plus, RotateCcw, Search, ShieldCheck, SquareCheck, Trash2, TrendingDown, TrendingUp, Undo2, UserRound,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PageListRow } from '@/lib/server/page-list';
 import { api } from '@/components/admin/api';
 import { BulkAction, BulkBar } from '@/components/admin/BulkBar';
+import { EmptyState, FilterField, filterSelect, FilterTabs, ListBar, useChunk } from '@/components/admin/ListBar';
+import { SwipeRow } from '@/components/admin/SwipeRow';
 import { Button } from '@/components/admin/ui/button';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -32,6 +34,7 @@ const FILTERS: { key: Filter; label: () => string }[] = [
   { key: 'noindex', label: () => pt('Hidden from search') },
   { key: 'no-menu', label: () => pt('Not in the menu') },
 ];
+const DEFAULT_SORT: Sort = 'title';
 const SORTS: { key: Sort; label: () => string }[] = [
   { key: 'title', label: () => pt('Title (A–Z)') },
   { key: 'edited', label: () => pt('Last edited') },
@@ -57,7 +60,7 @@ const SORTERS: Record<Sort, (a: PageListRow, b: PageListRow) => number> = {
   views: (a, b) => b.views - a.views || byTitle(a, b),
   seo: (a, b) => minScore(a) - minScore(b) || byTitle(a, b),
 };
-const SEO_TONE = (s: number) => (s >= 80 ? 'var(--read)' : s >= 50 ? 'var(--caution)' : 'var(--destructive)');
+const SEO_TONE = (s: number) => (s >= 80 ? 'var(--success)' : s >= 50 ? 'var(--caution)' : 'var(--destructive)');
 const FIXED_ICON = { about: UserRound, contact: Mail, privacy: ShieldCheck };
 const fold = (s: string) => s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFKD').replace(/[̀-ͯ]/g, '');
 const day = (iso: string) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: timeZone() }).format(new Date(iso));
@@ -67,7 +70,7 @@ const day = (iso: string) => new Intl.DateTimeFormat(panelTag(), { day: 'numeric
 export default function PageList({ rows, languages, enabled, query, trashDays }: { rows: PageListRow[]; languages: { code: string; name: string }[]; enabled: string[]; query: Record<string, string>; trashDays: number }) {
   const [items, setItems] = useState(rows);
   const [filter, setFilter] = useState<Filter>((query.status as Filter) in MATCH ? (query.status as Filter) : 'all');
-  const [sort, setSort] = useState<Sort>((query.sort as Sort) in SORTERS ? (query.sort as Sort) : 'title');
+  const [sort, setSort] = useState<Sort>((query.sort as Sort) in SORTERS ? (query.sort as Sort) : DEFAULT_SORT);
   const [q, setQ] = useState(query.q ?? '');
   const [hits, setHits] = useState<Map<number, string>>(new Map());
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -123,6 +126,7 @@ export default function PageList({ rows, languages, enabled, query, trashDays }:
     onToggle: (r, range) => !r.fixed && toggle(r.id, range), onClear: () => setSelected(new Set()), onSearch: () => searchRef.current?.focus(),
     extra: (k, e) => k === 'n' && (e.preventDefault(), (location.href = adm('/pages/new')), true),
   });
+  const chunk = useChunk(list.length, cursor + 1);
   // Görünmeyen sayfaya habersizce işlem yapılmasın.
   useEffect(() => {
     setSelected(new Set());
@@ -199,56 +203,58 @@ export default function PageList({ rows, languages, enabled, query, trashDays }:
     <BulkAction key={action} {...look} icon={icon} label={text} disabled={busy} onClick={() => ask(action, [...selected])} />
   );
   const picked = items.filter((r) => selected.has(r.id));
+  const sortChoice = (
+    <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={pt('Sort')} className={filterSelect}>
+      {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label()}</option>)}
+    </select>
+  );
 
   return (
     <div className="pb-20">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="yana-kay inline-flex max-w-full gap-1 rounded-lg bg-muted p-1 [&>*]:shrink-0" role="group" aria-label={pt('Status')}>
-          {[...FILTERS, { key: 'trash' as const, label: () => pt('In the trash') }].filter((f) => f.key === 'all' || f.key === filter || counts[f.key] > 0).map((f) => (
-            <button key={f.key} type="button" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)} className={cn('inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium', filter === f.key ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}>
-              {f.key === 'trash' && <Trash2 className="size-3.5" />}{f.label()}<span className="tnum text-xs text-muted-foreground">{counts[f.key]}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="relative min-w-full flex-1 sm:min-w-56">
-          <Search className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={pt('Search pages')} aria-label={pt('Search pages')} autoComplete="off" className="h-10 w-full rounded-md border border-input bg-card pe-3 ps-8 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 sm:h-9" />
-        </label>
-        <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={pt('Sort')} className="h-10 rounded-md border border-input bg-card px-2 text-[0.8125rem] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 sm:h-9">
-          {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label()}</option>)}
-        </select>
-      </div>
+      <ListBar
+        search={{ value: q, onChange: setQ, label: pt('Search pages'), inputRef: searchRef }}
+        active={sort === DEFAULT_SORT ? 0 : 1}
+        onClear={() => setSort(DEFAULT_SORT)}
+        inline={sortChoice}
+        sheet={<FilterField label={pt('Sort')}>{sortChoice}</FilterField>}
+        tabs={(
+          <FilterTabs
+            label={pt('Status')} value={filter} onChange={setFilter}
+            tabs={[...FILTERS, { key: 'trash' as const, label: () => pt('In the trash') }].filter((f) => f.key === 'all' || f.key === filter || counts[f.key] > 0)
+              .map((f) => ({ key: f.key, label: f.label(), count: counts[f.key], icon: f.key === 'trash' ? <Trash2 className="size-3.5" /> : undefined }))}
+          />
+        )}
+      />
 
       {inTrash && (
-        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm">
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm">
           <span className="flex-1 text-muted-foreground">{pt('Pages in the trash are permanently deleted after {trashDays} days. A restored page comes back as a draft.', { trashDays })}</span>
           {counts.trash > 0 && <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => ask('empty-trash', [])}>{pt('Empty the trash')}</Button>}
         </div>
       )}
 
       {list.length === 0 ? (
-        <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground" role="status">
-          <p>{q ? pt('No pages match the search.') : pt('No pages match this filter.')}</p>
-          <Button variant="outline" size="sm" onClick={() => (setFilter('all'), setQ(''))}>{pt('Clear filter')}</Button>
-        </div>
+        <EmptyState icon={<Search />} title={q ? pt('No pages match the search.') : pt('No pages match this filter.')}>
+          <Button variant="outline" onClick={() => (setFilter('all'), setQ(''))}>{pt('Clear filter')}</Button>
+        </EmptyState>
       ) : (
         <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
-          <li className="flex items-center gap-3 border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground sm:px-5">
+          <li className={cn('flex items-center gap-3 border-b bg-muted/50 px-4 py-2 text-xs text-muted-foreground sm:px-5', !selected.size && 'pointer-coarse:hidden')}>
             {/* Sabit sayfalar seçilemez; seçilecek sayfa yoksa kutu da yoktur. */}
-            {pickable.length > 0 && <label className="-m-2 grid place-items-center p-2"><input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(pickable.map((r) => r.id)))} aria-label={pt('Select all visible pages')} className="size-4 accent-[color:var(--write)] pointer-coarse:size-5" /></label>}
+            {pickable.length > 0 && <label className="-m-2 grid place-items-center p-2"><input type="checkbox" checked={allChecked} onChange={() => setSelected(allChecked ? new Set() : new Set(pickable.map((r) => r.id)))} aria-label={pt('Select all visible pages')} className="size-4 pointer-coarse:size-5" /></label>}
             <span className="tnum">{selected.size ? pt('{size} selected', { size: selected.size }) : pt('{n} {n|page|pages}', { n: list.length })}</span>
-            {!selected.size && list.length > 2 && <span className="hidden text-muted-foreground/70 md:inline">{pt('· j/k move · x select · ↵ open · n new page')}</span>}
+            {!selected.size && list.length > 2 && <span className="hidden text-muted-foreground md:inline">{pt('· j/k move · x select · ↵ open · n new page')}</span>}
           </li>
-          {list.map((r, i) => (
+          {list.slice(0, chunk.limit).map((r, i) => (
             <Row
+              selecting={selected.size > 0}
               key={r.id} r={r} gap={pickable.length > 0} active={i === cursor} checked={selected.has(r.id)} onCheck={(range) => toggle(r.id, range)} nested={sort === 'title' && Boolean(r.parentId) && list.some((x) => x.id === r.parentId)}
               languages={languages.filter((l) => enabled.includes(l.code) || r.written.includes(l.code))} trashDays={trashDays}
               snippet={terms.length && !terms.every((t) => r.search.includes(t)) ? hits.get(r.id) : undefined}
               onAction={(a) => ask(a, [r.id])} onDuplicate={() => duplicate(r.id)} onCopy={() => copyAddress(r.path)}
             />
           ))}
+          {chunk.end}
         </ul>
       )}
       {!items.some((r) => !r.fixed) && !q && (
@@ -256,7 +262,7 @@ export default function PageList({ rows, languages, enabled, query, trashDays }:
           <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><Plus className="size-4" /></span>
           <span className="min-w-0 flex-1">
             <span className="block font-medium">{pt('Create your first page')}</span>
-            <span className="block text-[0.8125rem] text-muted-foreground">{pt('Start from a template: résumé, what you use, projects, now, or questions and answers.')}</span>
+            <span className="block text-ui text-muted-foreground">{pt('Start from a template: résumé, what you use, projects, now, or questions and answers.')}</span>
           </span>
         </a>
       )}
@@ -292,8 +298,10 @@ export default function PageList({ rows, languages, enabled, query, trashDays }:
   );
 }
 
-function Row({ r, gap, active, checked, nested, onCheck, languages, trashDays, snippet, onAction, onDuplicate, onCopy }: {
+function Row({ r, selecting, gap, active, checked, nested, onCheck, languages, trashDays, snippet, onAction, onDuplicate, onCopy }: {
   r: PageListRow;
+  /** Seçim sürüyor: kutular görünür, dokunmak satırı seçer. */
+  selecting: boolean;
   /** Seçim kutusu olan satırlar varsa sabit sayfalar da aynı hizada durur. */
   gap: boolean;
   active: boolean; checked: boolean; nested: boolean; onCheck: (range: boolean) => void; languages: { code: string; name: string }[]; trashDays: number; snippet?: string;
@@ -306,32 +314,40 @@ function Row({ r, gap, active, checked, nested, onCheck, languages, trashDays, s
     ? pt('Moved to the trash {v1} · will be deleted in {v2} {v2|day|days}', { v1: day(r.deletedAt), v2: Math.max(0, trashDays - Math.floor((Date.now() - new Date(r.deletedAt).getTime()) / 86_400_000)) })
     : r.state === 'scheduled' && r.publishedAt ? pt('Goes live {date}', { date: day(r.publishedAt) }) : r.updatedAt ? pt('Edited {v1}', { v1: day(r.updatedAt) }) : null;
   return (
-    <li data-satir={r.id} className={cn('group relative flex items-center gap-3 border-b px-4 py-3 last:border-b-0 hover:bg-accent/50 sm:gap-4 sm:px-5', checked && 'bg-accent/60', active && 'ring-2 ring-ring/50 ring-inset', nested && 'ps-9 sm:ps-12')}>
+    <li data-satir={r.id} className="border-b last:border-b-0">
+      {/* Telefonda sola kaydırma çöpe taşır, sağa kaydırma taslağı yayımlar; sabit sayfalarda işlem yoktur. */}
+      <SwipeRow
+        right={r.fixed ? undefined : trash ? { label: pt('Undo'), tone: 'var(--success)', run: () => onAction('restore') } : r.state === 'draft' ? { label: pt('Publish'), tone: 'var(--success)', run: () => onAction('publish') } : undefined}
+        left={r.fixed || trash ? undefined : { label: pt('Move to trash'), tone: 'var(--destructive)', run: () => onAction('trash') }}
+        onHold={r.fixed ? undefined : () => onCheck(false)}
+        onTap={selecting && !r.fixed ? () => onCheck(false) : undefined}
+      >
+      <div className={cn('group relative flex items-center gap-3 px-4 py-3 hover:bg-accent/50 sm:gap-4 sm:px-5', checked && 'bg-accent/50', active && 'ring-2 ring-ring/60 ring-inset', nested && 'ps-9 sm:ps-12')}>
       {r.fixed
-        ? gap && <span className="size-4 shrink-0 pointer-coarse:size-5" />
-        : <label className="relative z-10 -m-2.5 grid shrink-0 place-items-center p-2.5"><input type="checkbox" checked={checked} onChange={() => {}} onClick={(e) => onCheck(e.shiftKey)} aria-label={pt('Select {title}', { title: r.title })} className="size-4 accent-[color:var(--write)] pointer-coarse:size-5" /></label>}
-      {nested && <CornerDownRight className="size-4 shrink-0 text-muted-foreground/60 rtl:-scale-x-100" aria-hidden="true" />}
-      <span className="hidden size-9 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground sm:grid">{r.cover ? <img src={r.cover} alt="" loading="lazy" className="size-full object-cover" /> : <Icon className="size-4" />}</span>
+        ? gap && <span className={cn('size-4 shrink-0 pointer-coarse:size-5', !selecting && 'pointer-coarse:hidden')} />
+        : <label className={cn('relative z-10 -m-2.5 grid shrink-0 place-items-center p-2.5', !selecting && 'pointer-coarse:hidden')}><input type="checkbox" checked={checked} onChange={() => {}} onClick={(e) => onCheck(e.shiftKey)} aria-label={pt('Select {title}', { title: r.title })} className="size-4 pointer-coarse:size-5" /></label>}
+      {nested && <CornerDownRight className="size-4 shrink-0 text-muted-foreground/70 rtl:-scale-x-100" aria-hidden="true" />}
+      <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground sm:size-9">{r.cover ? <img src={r.cover} alt="" loading="lazy" className="size-full object-cover" /> : <Icon className="size-4" />}</span>
       <span className="min-w-0 flex-1">
-        <a href={r.edit} className="block truncate font-medium no-underline after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4">{r.title}</a>
-        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.8125rem] text-muted-foreground">
+        <a href={r.edit} draggable={false} className="block truncate font-medium no-underline after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4">{r.title}</a>
+        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-ui text-muted-foreground max-sm:gap-x-3 max-sm:[&>[aria-hidden]]:hidden">
           <span className="inline-flex items-center gap-1 font-medium sm:hidden" style={{ color: TONE[r.state] }}><span className="size-1.5 rounded-full" style={{ background: TONE[r.state] }} />{LABEL[r.state]}</span>
           <span className="adres max-w-full truncate" dir="ltr">{decodeURI(r.path)}</span>
-          {r.fixed && <span className="rounded border px-1.5 text-[0.7rem]">{pt('Site page')}</span>}
-          {r.note && <span>· {r.note}</span>}
-          {date && <span>· {date}</span>}
+          {r.fixed && <span className="rounded-sm border px-1.5 text-2xs">{pt('Site page')}</span>}
+          {r.note && <span><span aria-hidden="true" className="me-1 max-sm:hidden">·</span>{r.note}</span>}
+          {date && <span><span aria-hidden="true" className="me-1 max-sm:hidden">·</span>{date}</span>}
           {r.views > 0 && (
             <span className="tnum inline-flex items-center gap-1" title={pt('Views in the last 30 days')}>
-              · {pt('{v1} views', { v1: r.views.toLocaleString(panelTag()) })}
-              {Math.abs(change) >= 10 && <span className={cn('inline-flex', change > 0 ? 'text-[color:var(--read)]' : 'text-[color:var(--caution)]')} title={pt('Compared with the previous 30 days ({v1} views)', { v1: r.viewsPrev.toLocaleString(panelTag()) })}>{change > 0 ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}</span>}
+              <span aria-hidden="true" className="me-1 max-sm:hidden">·</span>{pt('{v1} views', { v1: r.views.toLocaleString(panelTag()) })}
+              {Math.abs(change) >= 10 && <span className={cn('inline-flex', change > 0 ? 'text-success' : 'text-caution')} title={pt('Compared with the previous 30 days ({v1} views)', { v1: r.viewsPrev.toLocaleString(panelTag()) })}>{change > 0 ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}</span>}
             </span>
           )}
-          {r.inMenu && <span className="inline-flex items-center gap-1" title={pt('In the site menu')}>· <Menu className="size-3" />{pt('in the menu')}</span>}
-          {r.password && <span className="inline-flex items-center gap-1" title={pt('Visitors are asked for a password')}>· <LockKeyhole className="size-3" />{pt('password')}</span>}
-          {r.noindex && !r.password && <span className="inline-flex items-center gap-1" title={pt('Not shown in search engines (noindex)')}>· <EyeOff className="size-3" />{pt('hidden')}</span>}
-          {!nested && r.parentTitle && <span>· {pt('under {title}', { title: r.parentTitle })}</span>}
+          {r.inMenu && <span className="inline-flex items-center gap-1" title={pt('In the site menu')}><span aria-hidden="true" className="me-1 max-sm:hidden">·</span><Menu className="size-3" />{pt('in the menu')}</span>}
+          {r.password && <span className="inline-flex items-center gap-1" title={pt('Visitors are asked for a password')}><span aria-hidden="true" className="me-1 max-sm:hidden">·</span><LockKeyhole className="size-3" />{pt('password')}</span>}
+          {r.noindex && !r.password && <span className="inline-flex items-center gap-1" title={pt('Not shown in search engines (noindex)')}><span aria-hidden="true" className="me-1 max-sm:hidden">·</span><EyeOff className="size-3" />{pt('hidden')}</span>}
+          {!nested && r.parentTitle && <span><span aria-hidden="true" className="me-1 max-sm:hidden">·</span>{pt('under {title}', { title: r.parentTitle })}</span>}
         </span>
-        {snippet && <span className="mt-1 line-clamp-2 text-[0.8125rem] text-muted-foreground">{snippet}</span>}
+        {snippet && <span className="mt-1 line-clamp-2 text-ui text-muted-foreground">{snippet}</span>}
       </span>
       {(languages.length > 1 || !r.fixed) && (
         <span className="hidden shrink-0 gap-1 md:flex" aria-label={pt('Languages and SEO score')}>
@@ -339,7 +355,7 @@ function Row({ r, gap, active, checked, nested, onCheck, languages, trashDays, s
             const s = r.seo[l.code];
             const has = r.written.includes(l.code);
             return (
-              <span key={l.code} className={cn('tnum inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[0.7rem] font-semibold', has ? 'bg-muted text-foreground' : 'border border-dashed text-muted-foreground', r.stale.includes(l.code) && 'ring-1 ring-[color:var(--caution)]/60')}
+              <span key={l.code} className={cn('tnum inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-2xs font-semibold', has ? 'bg-muted text-foreground' : 'border border-dashed text-muted-foreground', r.stale.includes(l.code) && 'ring-1 ring-[color:var(--caution)]/60')}
                 title={s ? `${l.name} · SEO ${s.score} / 100${s.tip ? pt(' · biggest gap: {tip}', { tip: s.tip }) : ''}${r.stale.includes(l.code) ? pt(' · translation out of date: the source text has changed since') : ''}` : has ? l.name : pt('{name} missing', { name: l.name })}>
                 {l.code.toUpperCase()}
                 {s && <><span className="size-1.5 rounded-full" style={{ background: SEO_TONE(s.score) }} />{s.score}</>}
@@ -351,7 +367,7 @@ function Row({ r, gap, active, checked, nested, onCheck, languages, trashDays, s
       <span className="hidden w-24 shrink-0 items-center justify-end gap-1.5 text-xs font-medium sm:flex" style={{ color: TONE[r.state] }}><span className="size-1.5 rounded-full" style={{ background: TONE[r.state] }} />{LABEL[r.state]}</span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" className="relative z-10 grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground" aria-label={pt('{title}: actions', { title: r.title })}><Ellipsis className="size-4" /></button>
+          <button type="button" data-kendi className="relative z-10 -me-1.5 grid size-8 sm:me-0 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground" aria-label={pt('{title}: actions', { title: r.title })}><Ellipsis className="size-4" /></button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
           {trash ? (
@@ -366,6 +382,7 @@ function Row({ r, gap, active, checked, nested, onCheck, languages, trashDays, s
               <DropdownMenuItem onSelect={onCopy}><Link2 />{pt('Copy the address')}</DropdownMenuItem>
               {!r.fixed && (
                 <>
+                  <DropdownMenuItem onSelect={() => onCheck(false)}><SquareCheck />{checked ? pt('Clear selection') : pt('Select')}</DropdownMenuItem>
                   <DropdownMenuItem onSelect={onDuplicate}><CopyPlus />{pt('Copy as draft')}</DropdownMenuItem>
                   {!r.parentId && <DropdownMenuItem asChild><a href={adm(`/pages/new?parent=${r.id}`)}><CornerDownRight />{pt('Add a subpage')}</a></DropdownMenuItem>}
                   <DropdownMenuSeparator />
@@ -380,6 +397,8 @@ function Row({ r, gap, active, checked, nested, onCheck, languages, trashDays, s
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      </div>
+      </SwipeRow>
     </li>
   );
 }

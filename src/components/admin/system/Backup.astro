@@ -38,11 +38,11 @@ const trouble = backup.lastError ? pt('The last attempt failed: {lastError}', { 
         {on && backup.lastAt && <button type="button" class="btn ghost small" data-yedek-dene><span>{pt('Check the last backup')}</span></button>}
         {on && <button type="button" class="btn small" data-yedekle><DatabaseBackup className="size-4" /><span>{pt('Back up now')}</span></button>}
       </div>
-      {wrong && <p class="w-full text-[0.8125rem] text-destructive">{pt('The backup bucket is the same as the bucket for images. Backups are off because they could be read from the public domain. Choose a separate, private bucket.')}</p>}
-      {on && <p class:list={['w-full text-[0.8125rem] text-destructive', !trouble && 'hidden']} data-yedek-hata role="status">{trouble}</p>}
+      {wrong && <p class="w-full text-ui text-destructive">{pt('The backup bucket is the same as the bucket for images. Backups are off because they could be read from the public domain. Choose a separate, private bucket.')}</p>}
+      {on && <p class:list={['w-full text-ui text-destructive', !trouble && 'hidden']} data-yedek-hata role="status">{trouble}</p>}
     </div>
     <Row title={pt('Backup settings')} open={!on}><ProviderSettings part="backup" form={providerForm()} backup={set} /></Row>
-    <Row title={pt('Backup password')} value={encrypted ? pt('On ##backup password') : pt('Off ##backup password')} tone={encrypted ? 'var(--read)' : undefined} open={false} data-yedek-parolasi>
+    <Row title={pt('Backup password')} value={encrypted ? pt('On ##backup password') : pt('Off ##backup password')} tone={encrypted ? 'var(--success)' : undefined} open={false} data-yedek-parolasi>
       <form class="grid gap-3" data-yedek-parola>
         <p class="text-muted-foreground">{pt('With a password, every new backup is encrypted before it leaves the site. Keep it outside this server: without it a backup cannot be opened, and nobody can recover it for you. Copies of images are not encrypted.')}</p>
         <div class="grid gap-3 sm:grid-cols-2">

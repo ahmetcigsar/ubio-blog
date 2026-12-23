@@ -3,14 +3,14 @@ import { pt } from '../../lib/pt';
 import { adm } from '../../lib/admin-path';
 import Admin from '../../layouts/Admin.astro';
 import SaveBar from '../../components/admin/SaveBar.astro';
-import SectionTabs from '../../components/admin/SectionTabs.astro';
+import Sections from '../../components/admin/Sections.astro';
 import Block from '../../components/admin/system/Block.astro';
 import Row from '../../components/admin/system/Row.astro';
 import LoginLookForm from '../../components/admin/site/LoginLookForm.astro';
 import PreviewShell from '../../components/admin/site/PreviewShell.astro';
 import ThemeManager from '../../components/admin/site/ThemeManager';
 import TypographyEditor from '../../components/admin/site/TypographyEditor';
-import { ChevronLeft, ChevronRight, LogIn, SwatchBook, Type } from 'lucide-react';
+import { LogIn, SwatchBook, Type } from 'lucide-react';
 import { FormError } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
 import { getSettings, setSetting } from '../../lib/server/content';
@@ -125,7 +125,7 @@ const accents = ACCENTS.map((a) => {
 const grounds = [hexOf(installed?.bg[0] ?? '') ?? THEME_COLORS.bg[0], hexOf(installed?.bg[1] ?? '') ?? ''];
 const login = sentLogin ?? loginLook();
 const card = 'rounded-2xl border bg-card shadow-tile';
-const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+const label = 'text-ui font-medium text-muted-foreground';
 const hint = 'text-xs text-muted-foreground';
 const typo = sentTypo ?? typography();
 const typoSummary = pairOf(typo)?.label ?? (googleFamilies(typo).map((id) => fontById(id)!.name).join(', ') || pt('Custom'));
@@ -133,20 +133,7 @@ const typoSummary = pairOf(typo)?.label ?? (googleFamilies(typo).map((id) => fon
 const STATE: Record<Key, string> = { gorunum: installed?.name ?? pt('Ubio Theme'), 'yazi-tipleri': typoSummary, giris: LOGIN_DESIGN.find((d) => d.key === login.design)!.label };
 ---
 <Admin title={pt('Appearance')} current="gorunum">
-  <SectionTabs class="max-lg:hidden" tabs={SECTIONS.map((x) => ({ href: adm(`/appearance?section=${x.slug}`), label: x.label, icon: x.icon, current: x.key === section }))} />
-  <nav aria-label={pt('Section')} class="bolum-nav lg:!hidden" data-secili={explicit || undefined}>
-    {SECTIONS.map((x) => (
-      <a href={adm(`/appearance?section=${x.slug}`)}>
-        <x.icon className="size-4" />
-        <span class="grid min-w-0 flex-1"><span>{x.label}</span><span class="bolum-ipucu">{x.hint}</span></span>
-        <span class="max-w-[35%] shrink-0 truncate text-xs text-muted-foreground">{STATE[x.key]}</span>
-        <ChevronRight className="bolum-ok !ms-0" />
-      </a>
-    ))}
-  </nav>
-
-  <div class:list={['grid gap-8 lg:gap-10', !explicit && 'max-lg:hidden']}>
-    <div class="bolum-baslik !mb-0"><a href={adm('/appearance')} aria-label={pt('All sections')}><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
+  <Sections base="/appearance" sections={SECTIONS.map((x) => ({ ...x, state: STATE[x.key] }))} current={SECTIONS.find((x) => x.key === section)!.slug} explicit={explicit}>
     {saved && <p class="notice" role="status">{pt('Saved.')}</p>}
     {error && <p class="notice error" role="alert">{error}</p>}
 
@@ -169,14 +156,14 @@ const STATE: Record<Key, string> = { gorunum: installed?.name ?? pt('Ubio Theme'
               <span class={label} id="l-vurgu">{pt('Accent colour')}</span>
               <div class="flex flex-wrap gap-2">
                 {[...accents, { key: 'custom', label: pt('Custom'), color: ownColor }].map((a) => (
-                  <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40 has-[:checked]:border-foreground has-[:checked]:font-medium">
+                  <label class="flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm has-focus-visible:ring-[3px] has-focus-visible:ring-ring/60 has-[:checked]:border-foreground has-[:checked]:font-medium">
                     <input type="radio" name="accent" value={a.key} checked={look.accent === a.key} class="sr-only" />
                     <span class="size-3.5 rounded-full" style={`background:${a.color}`} data-own-dot={a.key === 'custom' || undefined}></span>{a.label}
                   </label>
                 ))}
               </div>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-2" data-own-accent data-grounds={grounds.join()} hidden={look.accent !== 'custom'}>
-                <input type="color" name="accentColor" value={ownColor} aria-label={pt('Custom colour')} class="h-9 w-12 cursor-pointer rounded-md border border-input bg-card p-1" />
+                <input type="color" name="accentColor" value={ownColor} aria-label={pt('Custom colour')} class="h-9 w-12 cursor-pointer rounded-md border border-field bg-card p-1" />
                 <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-3 rounded-sm" style={`background:${ownTones.light}`} data-own-light></span>{pt('Light theme')}</span>
                 <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-3 rounded-sm" style={`background:${ownTones.dark}`} data-own-dark></span>{pt('Dark theme')}</span>
                 <span class={hint}>{pt('The shade is adjusted in each theme to stay readable.')}</span>
@@ -189,7 +176,7 @@ const STATE: Record<Key, string> = { gorunum: installed?.name ?? pt('Ubio Theme'
             <div id="ozel-css" class="scroll-mt-20">
               <Row title={pt('Custom CSS')} value={s.customCss ? pt('On') : pt('None')} open={Boolean(error && sentCss)}>
                 <div class="field">
-                  <textarea id="customCss" name="customCss" aria-label={pt('Custom CSS')} dir="ltr" spellcheck="false" autocapitalize="off" maxlength={MAX_CSS} rows="8" class="font-mono text-[0.8125rem]" placeholder={':root { --r: 0.5rem; }\n.prose { font-size: 1.1rem; }'}>{error && Astro.request.method === 'POST' ? sentCss : s.customCss}</textarea>
+                  <textarea id="customCss" name="customCss" aria-label={pt('Custom CSS')} dir="ltr" spellcheck="false" autocapitalize="off" maxlength={MAX_CSS} rows="8" class="font-mono text-ui" placeholder={':root { --r: 0.5rem; }\n.prose { font-size: 1.1rem; }'}>{error && Astro.request.method === 'POST' ? sentCss : s.customCss}</textarea>
                 </div>
                 <p class={hint}>{pt('Loaded after the site’s own styles on every visitor page; the panel is not affected. Colours and corners are variables such as --bg, --tile, --ink, --c and --r. Class names can change with an update.')}</p>
               </Row>
@@ -212,7 +199,7 @@ const STATE: Record<Key, string> = { gorunum: installed?.name ?? pt('Ubio Theme'
     )}
 
     {section === 'giris' && <LoginLookForm look={login} designs={LOGIN_DESIGN} error={Boolean(error)} />}
-  </div>
+  </Sections>
   <script>
     import '../../scripts/admin-forms';
     import '../../scripts/login-look';

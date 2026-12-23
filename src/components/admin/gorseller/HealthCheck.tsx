@@ -90,7 +90,7 @@ export function HealthCheck({ backup, onRepaired }: { /** Görsel yedeğinin dur
       )}
       {last && !running && (
         last.problems.length === 0 ? (
-          <p className="flex items-center gap-2 text-sm"><CheckCircle2 className="size-4 text-read" />{pt('Every file is in place.')}</p>
+          <p className="flex items-center gap-2 text-sm"><CheckCircle2 className="size-4 text-success" />{pt('Every file is in place.')}</p>
         ) : (
           <div className="grid gap-2">
             <div className="flex items-center gap-2">

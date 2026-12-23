@@ -6,8 +6,8 @@ import { cn } from '@/lib/utils';
 import { timeZone } from '../../../lib/time';
 import type { Asset, Kind } from './types';
 
-export const control = 'h-9 rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
-export const heading = 'text-[0.8125rem] font-medium text-muted-foreground';
+export const control = 'h-9 rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+export const heading = 'text-ui font-medium text-muted-foreground';
 export const size = (n: number) => formatBytes(n, panelTag());
 export const count = (n: number) => n.toLocaleString(panelTag());
 export const when = (at: string | number, short = false) =>

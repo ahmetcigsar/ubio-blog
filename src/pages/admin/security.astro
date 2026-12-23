@@ -248,7 +248,7 @@ const checks = securityChecks(Astro.cookies, now).map((c) => ({ ...c, icon: CHEC
 const todo = [...checks.filter((c) => c.state === 'bad'), ...checks.filter((c) => c.state === 'warn')];
 const passed = checks.filter((c) => c.state === 'ok');
 const worst = checks.some((c) => c.state === 'bad') ? 'bad' : checks.some((c) => c.state === 'warn') ? 'warn' : 'ok';
-const TONE = { ok: 'var(--read)', warn: 'var(--caution)', bad: 'var(--watch)' };
+const TONE = { ok: 'var(--success)', warn: 'var(--caution)', bad: 'var(--destructive)' };
 const badCount = checks.filter((c) => c.state === 'bad').length;
 const warnCount = checks.filter((c) => c.state === 'warn').length;
 const summary = worst === 'ok' ? pt('All is well') : badCount ? pt('{badCount} {badCount|topic needs|topics need} attention', { badCount }) : pt('{warnCount} {warnCount|suggestion|suggestions}', { warnCount });
@@ -258,7 +258,7 @@ type Kind = 'giris' | 'silme' | 'degisiklik';
 const kindOf = (a: string): Kind =>
   /^(giris|cikis|oturum-|passkey-|parola|dogrula|kurtarma-|kilit)/.test(a) ? 'giris' : /-sil$|temizle$|^yazi-cop$/.test(a) ? 'silme' : 'degisiklik';
 const KIND = {
-  giris: { icon: LogIn, tone: 'var(--signal)' },
+  giris: { icon: LogIn, tone: 'var(--info)' },
   silme: { icon: Trash2, tone: 'var(--destructive)' },
   degisiklik: { icon: PencilLine, tone: 'var(--write)' },
 };
@@ -315,7 +315,7 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
         </div>
         <div class="px-5 py-4 sm:px-6">
           <h3 class="text-sm font-semibold">{pt('Changes in the last 7 days')}</h3>
-          <ol class="mt-2 grid gap-1.5 text-[0.8125rem]">
+          <ol class="mt-2 grid gap-1.5 text-ui">
             {recentSecurityEvents(now).map((e) => (
               <li class="grid gap-x-4 sm:grid-cols-[minmax(0,1fr)_auto]">
                 <span class="min-w-0 break-words"><span class="font-medium">{AUDIT_LABEL[e.action as AuditAction] ?? e.action}</span>{e.detail && <span class="text-muted-foreground"> · {e.detail}</span>}</span>
@@ -336,7 +336,7 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
           </span>
           <div class="min-w-0">
             <h2 id="h-guvenlik" class="text-xl leading-tight font-bold tracking-tight">{summary}</h2>
-            <p class="mt-0.5 text-[0.8125rem] text-muted-foreground">
+            <p class="mt-0.5 text-ui text-muted-foreground">
               {lastLogin ? pt('Last sign-in {createdAt}{v2}', { createdAt: when(lastLogin.createdAt), v2: lastLogin.userAgent && ` · ${device(lastLogin.userAgent).name}` }) : pt('No sign-ins recorded yet')}
             </p>
           </div>
@@ -346,15 +346,15 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
         {loginRows.length > 0 && (
           <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 sm:gap-x-9">
             <div class="grid h-40 grid-rows-2">
-              <p class="self-end pb-3"><span class="tnum block text-[1.75rem] leading-none font-bold tracking-tight [font-stretch:88%] text-read">{loginsOk}</span><span class="mt-1 block max-w-24 text-xs leading-tight text-muted-foreground sm:max-w-none">{pt('successful sign-ins')}</span></p>
-              <p class="self-start pt-3"><span class:list={['tnum block text-[1.75rem] leading-none font-bold tracking-tight [font-stretch:88%]', loginsBad && 'text-watch']}>{loginsBad}</span><span class="mt-1 block max-w-24 text-xs leading-tight text-muted-foreground sm:max-w-none">{pt('failed attempts')}</span></p>
+              <p class="self-end pb-3"><span class="tnum block text-3xl leading-none font-bold tracking-tight [font-stretch:88%] text-success">{loginsOk}</span><span class="mt-1 block max-w-24 text-xs leading-tight text-muted-foreground sm:max-w-none">{pt('successful sign-ins')}</span></p>
+              <p class="self-start pt-3"><span class:list={['tnum block text-3xl leading-none font-bold tracking-tight [font-stretch:88%]', loginsBad && 'text-destructive']}>{loginsBad}</span><span class="mt-1 block max-w-24 text-xs leading-tight text-muted-foreground sm:max-w-none">{pt('failed attempts')}</span></p>
             </div>
             <div class="relative flex h-40" data-esik role="img" aria-label={pt('{loginsOk} successful {loginsOk|sign-in|sign-ins} and {loginsBad} failed {loginsBad|attempt|attempts} in the last 30 days', { loginsOk, loginsBad })}>
               <span class="absolute inset-x-0 top-1/2 h-px bg-foreground/30"></span>
               {days.map((d) => (
                 <span class="gun grid h-full min-w-0 flex-1 grid-rows-2 px-px sm:px-[3px]" data-metin={pt('{date}: {ok} {ok|sign-in|sign-ins}{v3}', { date: formatDate(d.date, panelLocale()), ok: d.ok, v3: d.bad ? pt(', {bad} failed', { bad: d.bad }) : '' })}>
-                  <span class="flex min-h-0 items-end justify-center pb-[3px]">{d.ok > 0 && <span class="cubuk w-full max-w-4 origin-bottom rounded-t-[3px] bg-read" style={`height: ${(d.ok / dayMax) * 100}%`}></span>}</span>
-                  <span class="flex min-h-0 items-start justify-center pt-1">{d.bad > 0 && <span class="cubuk w-full max-w-4 origin-top rounded-b-[3px] bg-watch" style={`height: ${(d.bad / dayMax) * 100}%`}></span>}</span>
+                  <span class="flex min-h-0 items-end justify-center pb-[3px]">{d.ok > 0 && <span class="cubuk w-full max-w-4 origin-bottom rounded-t-[3px] bg-success" style={`height: ${(d.ok / dayMax) * 100}%`}></span>}</span>
+                  <span class="flex min-h-0 items-start justify-center pt-1">{d.bad > 0 && <span class="cubuk w-full max-w-4 origin-top rounded-b-[3px] bg-destructive" style={`height: ${(d.bad / dayMax) * 100}%`}></span>}</span>
                 </span>
               ))}
             </div>
@@ -375,11 +375,11 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
       {passed.length > 0 && (
         <details class="group">
           <summary class="flex min-h-13 cursor-pointer list-none items-center gap-3 px-5 py-2.5 -outline-offset-2 hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
-            <CheckCircle2 className="size-4 shrink-0 text-read" />
+            <CheckCircle2 className="size-4 shrink-0 text-success" />
             <span class="min-w-0 flex-1 truncate text-sm"><span class="font-medium">{pt('{n} {n|check|checks} passed', { n: passed.length })}</span><span class="ms-2 text-muted-foreground group-open:hidden">{new Intl.ListFormat(panelTag(), { type: 'conjunction' }).format(passed.map((c) => c.label))}</span></span>
             <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
           </summary>
-          <dl class="grid gap-x-8 gap-y-3 px-5 pt-1 pb-5 text-[0.8125rem] sm:grid-cols-2 sm:ps-[3.25rem] sm:pe-6">
+          <dl class="grid gap-x-8 gap-y-3 px-5 pt-1 pb-5 text-ui sm:grid-cols-2 sm:ps-[3.25rem] sm:pe-6">
             {passed.map((c) => <div><dt class="font-medium">{c.label}</dt><dd class="m-0 text-xs text-muted-foreground">{c.hint}</dd></div>)}
           </dl>
         </details>
@@ -402,7 +402,7 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
               {keys.map((k) => (
                 <li class="flex items-center gap-3 py-1.5 ps-11 pe-4">
                   <div class="min-w-0 flex-1">
-                    <div class="truncate text-[0.8125rem] font-medium">{k.name}</div>
+                    <div class="truncate text-ui font-medium">{k.name}</div>
                     <div class="text-xs text-muted-foreground">{pt('{v1} · added {createdAt}', { v1: k.lastUsedAt ? pt('Last used {lastUsedAt}', { lastUsedAt: formatDate(k.lastUsedAt, panelLocale()) }) : pt('Not used yet'), createdAt: formatDate(k.createdAt, panelLocale()) })}</div>
                   </div>
                   <form method="post" data-onay={pt('This passkey will be deleted and can no longer be used to sign in.')} data-onay-dugme={pt('Delete passkey')} data-dogrula>
@@ -506,12 +506,12 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
             </div>
             {totpSetup && (
               <div class="grid gap-5 px-4 pt-1 pb-5 sm:grid-cols-[auto_minmax(0,1fr)] sm:ps-11" id="uygulama-kurulum">
-                <img class="size-44 rounded-xl border" width="176" height="176" alt={pt('QR code for the authenticator app')} src={`data:image/svg+xml,${encodeURIComponent(qrSvg(totpSetup.uri))}`} />
-                <div class="grid content-start gap-4 text-[0.8125rem]">
+                <img class="size-44 rounded-lg border" width="176" height="176" alt={pt('QR code for the authenticator app')} src={`data:image/svg+xml,${encodeURIComponent(qrSvg(totpSetup.uri))}`} />
+                <div class="grid content-start gap-4 text-ui">
                   <p class="max-w-prose text-muted-foreground">{pt('Scan the code with an authenticator app, for example Google Authenticator, 1Password or Apple Passwords. Then enter the code the app shows.')}</p>
                   <div class="grid gap-1 text-xs text-muted-foreground">
                     <p>{pt('If you cannot scan it, type this key into the app:')}</p>
-                    <code class="font-mono text-[0.8125rem] break-words text-foreground select-all" dir="ltr">{totpSetup.key.match(/.{4}/g)!.join(' ')}</code>
+                    <code class="font-mono text-ui break-words text-foreground select-all" dir="ltr">{totpSetup.key.match(/.{4}/g)!.join(' ')}</code>
                     <p><a class="underline underline-offset-2" href={totpSetup.uri}>{pt('Add to an app on this device')}</a></p>
                   </div>
                   <form method="post" class="grid gap-3" data-dogrula data-hata={totpError ? '' : undefined}>
@@ -590,10 +590,10 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
           <div class="min-w-0 flex-1 basis-56">
             {recovery.total > 0 && (
               <div class="mb-2 flex max-w-72 gap-1" aria-hidden="true">
-                {Array.from({ length: recovery.total }, (_, i) => <span class:list={['h-2 flex-1 rounded-full', i < recovery.left ? (recovery.left >= 3 ? 'bg-read' : 'bg-caution') : 'bg-foreground/12']}></span>)}
+                {Array.from({ length: recovery.total }, (_, i) => <span class:list={['h-2 flex-1 rounded-full', i < recovery.left ? (recovery.left >= 3 ? 'bg-success' : 'bg-caution') : 'bg-foreground/12']}></span>)}
               </div>
             )}
-            <p class="text-[0.8125rem] text-muted-foreground">
+            <p class="text-ui text-muted-foreground">
               {recovery.total ? <Rich text={pt('<0>{left}/{total}</0> codes left · {createdAt}', { left: recovery.left, total: recovery.total, createdAt: formatDate(recovery.createdAt!, panelLocale()) })} tags={[{ is: 'span', class: 'tnum font-medium text-foreground' }]} /> : pt('Not created: the last resort if your devices are lost')}
             </p>
           </div>
@@ -615,11 +615,11 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
           const Icon = DEVICE_ICON[d.kind];
           return (
             <div class={line}>
-              <Icon className={s.current ? 'size-4 shrink-0 text-read' : sign} />
+              <Icon className={s.current ? 'size-4 shrink-0 text-success' : sign} />
               <div class="min-w-0 flex-1">
                 <h3 class="truncate text-sm font-medium">{d.name}</h3>
                 <p class="text-xs text-muted-foreground">
-                  {s.current ? <span class="font-semibold text-read">{pt('This device · now')}</span> : <>{pt('Last active {lastSeenAt}', { lastSeenAt: ago(s.lastSeenAt) })}</>}{pt('{v1} · opened {createdAt}', { v1: s.country && ` · ${countryLabel(s.country)}`, createdAt: short(s.createdAt) })}
+                  {s.current ? <span class="font-semibold text-success">{pt('This device · now')}</span> : <>{pt('Last active {lastSeenAt}', { lastSeenAt: ago(s.lastSeenAt) })}</>}{pt('{v1} · opened {createdAt}', { v1: s.country && ` · ${countryLabel(s.country)}`, createdAt: short(s.createdAt) })}
                 </p>
               </div>
               {s.current ? (
@@ -685,7 +685,7 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
           <div class="filters mb-0! justify-self-start" role="group" aria-label={pt('Record type')}>
             {FILTERS.filter((f) => f.n > 0).map((f, i) => (
               <button type="button" id={f.key === 'hatali' ? 'hatali' : undefined} data-filtre={f.key} aria-pressed={i === 0 ? 'true' : 'false'}
-                class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm pointer-coarse:h-9 dark:aria-pressed:bg-white/12">
+                class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-selected aria-pressed:text-foreground aria-pressed:shadow-sm pointer-coarse:h-10">
                 {f.label}<span class="tnum text-xs opacity-70">{f.n}</span>
               </button>
             ))}
@@ -703,14 +703,14 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
                     const where = [e.userAgent && device(e.userAgent).name, countryLabel(e.country)].filter(Boolean).join(' · ');
                     return (
                       <li class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 px-4 py-2 md:grid-cols-[auto_minmax(0,1fr)_auto]" data-tur={failed ? 'giris hatali' : kindOf(e.action)} data-n={e.n}>
-                        <Icon className="mt-0.5 size-4 shrink-0" style={{ color: failed ? 'var(--watch)' : K.tone }} aria-hidden="true" />
+                        <Icon className="mt-0.5 size-4 shrink-0" style={{ color: failed ? 'var(--destructive)' : K.tone }} aria-hidden="true" />
                         <p class="min-w-0 text-sm break-words">
                           <span class="font-medium">{AUDIT_LABEL[e.action as AuditAction] ?? e.action}</span>
-                          {e.n > 1 && <span class="rozet-ton ton-watch ms-1.5 tnum">×{e.n}</span>}
+                          {e.n > 1 && <span class="rozet-ton ton-destructive ms-1.5 tnum">×{e.n}</span>}
                           {e.detail && <span class="text-muted-foreground"> · {e.detail}</span>}
                         </p>
                         <p class="tnum col-start-2 text-xs text-muted-foreground md:col-start-3 md:pt-0.5 md:text-end">
-                          {where}{e.ipHash && e.ipHash === myIp && <span class="font-medium text-read"> {pt('· this network')}</span>}{(where || (e.ipHash && e.ipHash === myIp)) && ' · '}{e.n > 1 && clock(e.first) !== clock(e.createdAt) ? `${clock(e.first)}–${clock(e.createdAt)}` : clock(e.createdAt)}
+                          {where}{e.ipHash && e.ipHash === myIp && <span class="font-medium text-success"> {pt('· this network')}</span>}{(where || (e.ipHash && e.ipHash === myIp)) && ' · '}{e.n > 1 && clock(e.first) !== clock(e.createdAt) ? `${clock(e.first)}–${clock(e.createdAt)}` : clock(e.createdAt)}
                         </p>
                       </li>
                     );
@@ -730,7 +730,7 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
     <!-- Biri girdi: ele geçirilmiş olabilecek her erişimi tek seferde kapatır. -->
     <Block id="kilit" title={pt('Someone got in')} hint={pt('Use this if you see a sign-in or a change that was not yours.')}>
       <div class={rows}>
-        <form method="post" class="grid gap-3 p-4 text-[0.8125rem]" data-hata={lockError ? '' : undefined} data-dogrula data-onay={pt('Your other sessions will be ended, {n} {n|API key|API keys} cancelled and the recovery codes renewed. Tools that use the keys stop working.', { n: apiKeys })} data-onay-dugme={pt('Lock down')}>
+        <form method="post" class="grid gap-3 p-4 text-ui" data-hata={lockError ? '' : undefined} data-dogrula data-onay={pt('Your other sessions will be ended, {n} {n|API key|API keys} cancelled and the recovery codes renewed. Tools that use the keys stop working.', { n: apiKeys })} data-onay-dugme={pt('Lock down')}>
           <input type="hidden" name="intent" value="kilit" />
           <p class="max-w-prose text-muted-foreground">{pt('In one step this ends all other sessions, cancels all API keys, forgets the remembered devices and renews the recovery codes. Then you see what changed in the last 7 days.')}</p>
           {lockError && <p class="notice error" role="alert" id="kilit-hata">{lockError}</p>}
@@ -772,7 +772,7 @@ const sign = 'size-4 shrink-0 text-muted-foreground';
       const fresh = await ensureFresh();
       if (!fresh) return;
       if (fresh === 'dogrulandi') {
-        status.style.color = 'var(--read)';
+        status.style.color = 'var(--success)';
         status.textContent = pt('Confirmed. Press the button again to add a passkey.');
         return;
       }

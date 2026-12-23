@@ -28,7 +28,7 @@ export function Segmented<T extends string>({ value, options, onChange, label: a
           aria-checked={value === o.value}
           tabIndex={value === o.value ? 0 : -1}
           onClick={() => onChange(o.value)}
-          className={cn('flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[0.8125rem] font-medium transition-colors pointer-coarse:h-9', value === o.value ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground')}
+          className={cn('flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-ui font-medium transition-colors pointer-coarse:h-10', value === o.value ? 'bg-selected text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}
         >
           {o.label}
         </button>

@@ -66,7 +66,7 @@ const ring = (score: number, size = 72) => {
       { label: pt('Sitemap'), value: overview.stats.urls, sub: pt('addresses') },
       { label: pt('Redirects'), value: overview.stats.redirectTotal, sub: pt('{n} by hand', { n: overview.stats.redirectManual }) },
     ].map((x) => (
-      <div class="rounded-xl bg-muted/60 px-3 py-2.5">
+      <div class="rounded-lg bg-muted/50 px-3 py-2.5">
         <dt class="text-xs text-muted-foreground">{x.label}</dt>
         <dd class="tnum text-xl font-bold tracking-tight">{x.value}</dd>
         <dd class="text-xs text-muted-foreground">{x.sub}</dd>
@@ -87,9 +87,9 @@ const ring = (score: number, size = 72) => {
       <div class="flex flex-wrap items-baseline justify-between gap-3">
         <h2 id="seo-history" class="text-sm font-semibold"><Rich text={pt('Score history <0>· {day} – {day2}</0>', { day: first.day, day2: last.day })} tags={[{ is: 'span', class: 'font-normal text-muted-foreground' }]} /></h2>
         <span class="flex items-center gap-3 text-xs text-muted-foreground">
-          <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded" style="background:var(--write)"></span>{pt('Site')}</span>
-          <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded" style="background:var(--muted-foreground)"></span>{pt('Post average')}</span>
-          <span class="tnum font-medium" style={`color:${change > 0 ? 'var(--read)' : change < 0 ? 'var(--destructive)' : 'inherit'}`}>{pt('{v1}{change} points', { v1: change > 0 ? '+' : '', change })}</span>
+          <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded-sm" style="background:var(--write)"></span>{pt('Site')}</span>
+          <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded-sm" style="background:var(--muted-foreground)"></span>{pt('Post average')}</span>
+          <span class="tnum font-medium" style={`color:${change > 0 ? 'var(--success)' : change < 0 ? 'var(--destructive)' : 'inherit'}`}>{pt('{v1}{change} points', { v1: change > 0 ? '+' : '', change })}</span>
         </span>
       </div>
       <svg viewBox={`0 -2 ${W} ${H + 4}`} preserveAspectRatio="none" class="h-24 w-full" role="img" aria-label={pt('SEO score from {score} to {score2}', { score: first.score, score2: last.score })}>
@@ -152,7 +152,7 @@ const ring = (score: number, size = 72) => {
         <li class="flex items-start gap-3 px-5 py-2.5" data-issue={x.kind}>
           <I className="mt-0.5 size-4 shrink-0" style={{ color: TONE[x.severity] }} aria-label={SCORE_LABEL[x.severity]} />
           <span class="grid min-w-0 flex-1">
-            <span class="text-xs text-muted-foreground">{ISSUE_LABEL[x.kind]}{x.fresh && <span class="ms-1.5 rounded-full border px-1.5 text-[0.6875rem] font-medium text-foreground">{pt('New')}</span>}</span>
+            <span class="text-xs text-muted-foreground">{ISSUE_LABEL[x.kind]}{x.fresh && <span class="ms-1.5 rounded-full border px-1.5 text-2xs font-medium text-foreground">{pt('New')}</span>}</span>
             <span class="truncate text-sm font-medium" title={x.label}>{x.label}</span>
             <span class="text-xs text-muted-foreground">{x.detail}</span>
           </span>
@@ -204,15 +204,15 @@ const ring = (score: number, size = 72) => {
     <form method="post" data-scan={pt('Measuring…')}><input type="hidden" name="intent" value="hiz" /><button class="btn small"><Gauge className="size-3.5" />{pt('Measure now')}</button></form>
   </div>
   <div class="grid gap-2 border-b px-5 py-4">
-    <span class="flex flex-wrap items-baseline justify-between gap-2"><span class="text-[0.8125rem] font-medium">{pt('Real visitors')}</span><span class="text-xs text-muted-foreground">{pt('last 28 days · 75th percentile · the measure Google evaluates')}</span></span>
+    <span class="flex flex-wrap items-baseline justify-between gap-2"><span class="text-ui font-medium">{pt('Real visitors')}</span><span class="text-xs text-muted-foreground">{pt('last 28 days · 75th percentile · the measure Google evaluates')}</span></span>
     <div class="grid gap-2 sm:grid-cols-2">
       {(['m', 'd'] as const).map((device) => (
-        <div class="grid gap-1.5 rounded-xl bg-muted/60 px-3 py-2.5">
+        <div class="grid gap-1.5 rounded-lg bg-muted/50 px-3 py-2.5">
           <span class="text-xs text-muted-foreground">{pt('{v1} · {v2} {v2|measurement|measurements}', { v1: device === 'm' ? pt('Phone') : pt('Wide screen'), v2: vitals.find((v) => v.device === device)?.samples ?? 0 })}</span>
           <dl class="grid grid-cols-3 gap-2">
             {vitals.filter((v) => v.device === device).map((v) => (
               <div title={VITAL_LABEL[v.metric][1]}>
-                <dt class="text-[0.7rem] text-muted-foreground">{VITAL_LABEL[v.metric][0]}</dt>
+                <dt class="text-2xs text-muted-foreground">{VITAL_LABEL[v.metric][0]}</dt>
                 <dd class="tnum text-sm font-semibold" style={v.tone ? `color:${TONE[v.tone]}` : undefined}>{v.p75 === null ? '—' : vitalValue(v.metric, v.p75)}</dd>
               </div>
             ))}
@@ -245,8 +245,8 @@ const ring = (score: number, size = 72) => {
     <span class="text-xs text-muted-foreground">{pt('{v1} The site scan runs once a week by itself either way.', { v1: env.adminEmail ? pt('Goes to the administrator’s address ({adminEmail}).', { adminEmail: env.adminEmail }) : pt('ADMIN_EMAIL is not set: no email can be sent.') })}</span>
   </div>
   <div class="grid gap-3 sm:grid-cols-2">
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="weekly" checked={c.reports.weekly} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Weekly report<0>Score changes, Google clicks and impressions, pages losing value, index status, scan results and new 404s.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="alerts" checked={c.reports.alerts} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Warn me right away about serious problems<0>A new broken link, a robots.txt that blocks the site, or a lost Search Console connection.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="weekly" checked={c.reports.weekly} class="mt-0.5 size-4" /><span class="grid"><Rich text={pt('Weekly report<0>Score changes, Google clicks and impressions, pages losing value, index status, scan results and new 404s.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="alerts" checked={c.reports.alerts} class="mt-0.5 size-4" /><span class="grid"><Rich text={pt('Warn me right away about serious problems<0>A new broken link, a robots.txt that blocks the site, or a lost Search Console connection.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
   </div>
   <div class="flex flex-wrap gap-2">
     <button class="btn" name="intent" value="rapor">{pt('Save')}</button>
@@ -268,7 +268,7 @@ const ring = (score: number, size = 72) => {
         <tbody class="divide-y">
           {overview.scores.slice(0, 40).map((p) => (
             <tr>
-              <td class="max-w-[14rem] px-5 py-2.5 sm:max-w-[22rem]"><a href={adm(`/posts/${p.id}`)} class="block truncate font-medium no-underline hover:underline">{p.title}</a>{p.noindex && <span class="text-xs text-muted-foreground">noindex</span>}</td>
+              <td class="max-w-[14rem] px-5 py-2.5 sm:max-w-[22rem]"><a href={adm(`/posts/${p.id}`)} class="block truncate font-medium no-underline hover:underline pointer-coarse:py-2.5">{p.title}</a>{p.noindex && <span class="text-xs text-muted-foreground">noindex</span>}</td>
               <td class="px-3 py-2 text-xs uppercase text-muted-foreground max-sm:hidden">{p.locale}</td>
               <td class="max-w-[12rem] truncate px-3 py-2 text-muted-foreground max-sm:hidden">{p.keyword.split(',')[0] || '—'}</td>
               <td class="tnum px-3 py-2 text-muted-foreground max-sm:hidden">{p.description ? `${p.description} ${pt('characters')}` : '—'}</td>

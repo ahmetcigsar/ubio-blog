@@ -135,7 +135,7 @@ describe('ayarlar', () => {
     const beacon = (body: unknown) => visitor('/api/olay', { method: 'POST', headers: { origin: url }, body: JSON.stringify(body) });
     await beacon({ t: 'v', p: '/yazilar/gorunen', r: 'haber.ornek.com' });
     await beacon({ t: 's', p: '/ara', q: 'bulunmayan sozcuk' });
-    const html = await (await admin('/admin/stats')).text();
+    const html = await (await admin('/admin/stats?section=sources')).text();
     expect(html).toContain('haber.ornek.com');
     expect(html).toContain('bulunmayan sozcuk');
   });

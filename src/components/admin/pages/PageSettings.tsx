@@ -105,7 +105,7 @@ export function PageSettings(p: {
       <Section title={pt('Details')} aside={p.languages.length > 1 && <Segmented label={pt('Language')} value={locale} onChange={p.onLocale} options={p.languages.map((l) => ({ value: l.code, label: l.code.toUpperCase() }))} />}>
         <label className="grid gap-1.5">
           <span className={label}>{pt('Address')}</span>
-          <div className="adres flex h-9 items-center overflow-hidden rounded-md border border-input bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25">
+          <div className="adres flex h-9 items-center overflow-hidden rounded-md border border-field bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/60">
             <span className="max-w-[55%] shrink-0 truncate border-e bg-muted px-2.5 text-xs leading-9 text-muted-foreground" title={p.base}>{p.base}</span>
             <input value={slug} maxLength={120} onChange={(e) => onDraft({ slug: e.target.value, slugTouched: e.target.value !== '' })} placeholder={pt('generated-from-the-title')} spellCheck={false} className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-sm outline-none" />
           </div>
@@ -264,7 +264,7 @@ export function PageSettings(p: {
           options={[
             { value: 'sayfa', label: pt('Page') },
             { value: 'yayin', label: pt('Publishing') },
-            { value: 'seo', label: <>SEO{seo.report.stats.words > 0 && <span className="size-1.5 rounded-full" style={{ background: seo.report.score >= 80 ? 'var(--read)' : seo.report.score >= 50 ? 'var(--caution)' : 'var(--destructive)' }} />}</> },
+            { value: 'seo', label: <>SEO{seo.report.stats.words > 0 && <span className="size-1.5 rounded-full" style={{ background: seo.report.score >= 80 ? 'var(--success)' : seo.report.score >= 50 ? 'var(--caution)' : 'var(--destructive)' }} />}</> },
           ]}
         />
       </div>

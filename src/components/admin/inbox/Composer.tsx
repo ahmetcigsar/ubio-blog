@@ -17,7 +17,7 @@ export function Composer({ item, text, onText, emailToo, onEmailToo, mailReady, 
   const comment = item.type === 'comment';
   const blocked = !comment && !mailReady;
   return (
-    <form className="border-t bg-muted/30 p-4 sm:px-5" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
+    <form className="border-t bg-muted/50 p-4 sm:px-5" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <p className="me-auto text-xs text-muted-foreground">
           {blocked
@@ -35,7 +35,7 @@ export function Composer({ item, text, onText, emailToo, onEmailToo, mailReady, 
         aria-label={pt('Reply to {name}', { name: item.name })}
         lang={item.locale ?? defaultLocale()}
         placeholder={comment ? pt('Reply to {name}…', { name: item.name }) : pt('Your reply…')}
-        className="max-h-[40dvh] min-h-24 w-full resize-none rounded-md border border-input bg-card px-3 py-2 text-[0.9375rem] leading-relaxed shadow-xs outline-none [field-sizing:content] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 pointer-coarse:text-base"
+        className="max-h-[40dvh] min-h-24 w-full resize-none rounded-md border border-field bg-card px-3 py-2 text-base leading-relaxed shadow-xs outline-none [field-sizing:content] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60 pointer-coarse:text-base"
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={sending || blocked || text.trim().length < 2}>
@@ -45,7 +45,7 @@ export function Composer({ item, text, onText, emailToo, onEmailToo, mailReady, 
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>{pt('Cancel')}</Button>
         {comment && item.email && mailReady && (
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground pointer-coarse:py-2">
-            <input type="checkbox" checked={emailToo} onChange={(e) => onEmailToo(e.target.checked)} className="size-3.5 accent-[color:var(--write)] pointer-coarse:size-5" />
+            <input type="checkbox" checked={emailToo} onChange={(e) => onEmailToo(e.target.checked)} className="size-3.5 pointer-coarse:size-5" />
             {pt('Also email {name}', { name: item.name })}
           </label>
         )}

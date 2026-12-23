@@ -36,7 +36,7 @@ const facts = [
     </div>
     <div class="px-4 py-3.5 text-sm">
       <label class="check"><input type="checkbox" checked={updateCheckOn()} data-surum-bak /> <span>{pt('Tell me when a new version is out')}<span class="block text-xs text-muted-foreground">{pt('GitHub is asked once a day for the latest version number; nothing about your site is sent.')}</span></span></label>
-      <p class="mt-2 hidden text-[0.8125rem]" data-surum-sonuc role="status"></p>
+      <p class="mt-2 hidden text-ui" data-surum-sonuc role="status"></p>
     </div>
   </div>
 </Block>
@@ -52,10 +52,10 @@ const facts = [
       <div class="px-4 py-3.5">
         <div class="flex items-baseline justify-between gap-3">
           <span class="text-sm font-medium">{pt('Disk')}</span>
-          <span class="tnum text-xs text-muted-foreground" style={low ? 'color: var(--watch)' : undefined}>{pt('{free} free · {total}', { free: size(storage.disk.free), total: size(storage.disk.total) })}</span>
+          <span class="tnum text-xs text-muted-foreground" style={low ? 'color: var(--destructive)' : undefined}>{pt('{free} free · {total}', { free: size(storage.disk.free), total: size(storage.disk.total) })}</span>
         </div>
         <div class="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label={pt('Disk {v1} percent full', { v1: Math.round(used * 100) })}>
-          <span class="block h-full rounded-full" style={`width: ${Math.max(2, used * 100)}%; background: ${low ? 'var(--watch)' : used > 0.75 ? 'var(--caution)' : 'var(--listen)'}`}></span>
+          <span class="block h-full rounded-full" style={`width: ${Math.max(2, used * 100)}%; background: ${low ? 'var(--destructive)' : used > 0.75 ? 'var(--caution)' : 'var(--listen)'}`}></span>
         </div>
       </div>
     )}
@@ -72,16 +72,16 @@ const facts = [
       <button type="button" class="btn ghost small" data-butunluk><ShieldCheck className="size-3.5" /><span>{pt('Check integrity')}</span></button>
       <button type="button" class="btn ghost small" data-sikistir><Wrench className="size-3.5" /><span>{pt('Compact')}</span></button>
     </div>
-    <p class="hidden w-full text-[0.8125rem]" data-db-sonuc role="status"></p>
+    <p class="hidden w-full text-ui" data-db-sonuc role="status"></p>
   </div>
 </Block>
 
 <Block id="ortam" title={pt('Environment variables')} hint={ON_CLOUDFLARE ? pt('Only whether they are set is shown, never their values. Most of these can be set under Integrations instead; the rest are secrets and variables of the Worker.') : pt('Only whether they are set is shown, never their values. Most of these can be set under Integrations instead; the rest are set where the server is started (compose.yaml, .env or your hosting panel).')}>
   {envs.missingRequired.length > 0 && (
-    <p class="notice error text-[0.8125rem]"><Rich text={pt('Required but not set: <0>{v1}</0>', { v1: envs.missingRequired.join(', ') })} tags={[{ is: 'code', class: 'font-mono' }]} /></p>
+    <p class="notice error text-ui"><Rich text={pt('Required but not set: <0>{v1}</0>', { v1: envs.missingRequired.join(', ') })} tags={[{ is: 'code', class: 'font-mono' }]} /></p>
   )}
   {envs.unknown.length > 0 && (
-    <div class="rounded-2xl border px-4 py-3 text-[0.8125rem]" style="border-color: color-mix(in srgb, var(--caution) 45%, transparent); background: color-mix(in srgb, var(--caution) 7%, var(--card))">
+    <div class="ton-caution kutu-ton rounded-2xl border px-4 py-3 text-ui">
       <p class="font-medium">{pt('Unknown variables')}</p>
       <p class="mt-0.5 text-muted-foreground">{pt('The app does not read these: there may be a typo, or they may no longer be used.')}</p>
       <p class="mt-1.5 font-mono break-all">{envs.unknown.join(', ')}</p>
@@ -91,11 +91,11 @@ const facts = [
     {envs.groups.map((g) => {
       const n = g.vars.filter((v) => v.set).length;
       return (
-        <Row title={g.group} value={`${n}/${g.vars.length}`} tone={n === g.vars.length ? 'var(--read)' : undefined}>
+        <Row title={g.group} value={`${n}/${g.vars.length}`} tone={n === g.vars.length ? 'var(--success)' : undefined}>
           <ul class="grid gap-1.5">
             {g.vars.map((v) => (
               <li class="flex items-center gap-2 text-xs">
-                {v.set ? <CircleCheck className="size-3.5 shrink-0 text-read" /> : <CircleDashed className="size-3.5 shrink-0 text-muted-foreground/60" />}
+                {v.set ? <CircleCheck className="size-3.5 shrink-0 text-success" /> : <CircleDashed className="size-3.5 shrink-0 text-muted-foreground/70" />}
                 <code class:list={['min-w-0 flex-1 truncate font-mono', !v.set && 'text-muted-foreground']}>{v.name}</code>
                 {v.required && !v.set && <span class="shrink-0 text-destructive">{pt('required')}</span>}
               </li>

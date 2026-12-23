@@ -42,7 +42,7 @@ const LABEL: Record<Act, string> = {
   get close() { return pt('No reply needed'); },
   get seen() { return pt('Seen'); },
 };
-const SHOW = 5;
+const SHOW = 4;
 const SWIPE = 88;
 
 const send = (item: TodoItem, action: string) =>
@@ -104,15 +104,15 @@ export default function TodoCard({ items: initial, total: initialTotal, issues }
     <section className="rounded-2xl border bg-card p-4 shadow-tile sm:p-5" aria-labelledby="h-yapilacak">
       <div className="flex items-center gap-2">
         <h2 id="h-yapilacak" className="text-sm font-semibold">{pt('To do')}</h2>
-        {total > 0 && <span data-gelen-sayac className="tnum rounded-full bg-watch px-1.5 text-[0.7rem] font-semibold leading-[1.15rem] text-white dark:text-black">{total}</span>}
-        <a href={adm('/inbox')} className="-my-3 ms-auto inline-flex min-h-11 items-center gap-1 text-[0.8125rem] text-muted-foreground no-underline hover:text-foreground">
+        {total > 0 && <span data-gelen-sayac className="tnum rounded-full bg-watch px-1.5 text-2xs font-semibold leading-[1.15rem] text-white dark:text-black">{total}</span>}
+        <a href={adm('/inbox')} className="-my-3 ms-auto inline-flex min-h-11 items-center gap-1 text-ui text-muted-foreground no-underline hover:text-foreground">
           {pt('Inbox')} <ArrowUpRight className="size-3.5" />
         </a>
       </div>
 
       {clear ? (
         <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-          <CheckCircle2 className="size-4 shrink-0 text-read" />{pt('All is well: no pending comments, messages or problems.')}
+          <CheckCircle2 className="size-4 shrink-0 text-success" />{pt('All is well: no pending comments, messages or problems.')}
         </p>
       ) : (
         <>
@@ -122,12 +122,12 @@ export default function TodoCard({ items: initial, total: initialTotal, issues }
             </ul>
           )}
           {more > 0 && (
-            <a href={adm('/inbox')} className="mt-1 block rounded-lg px-2 py-2 text-[0.8125rem] font-medium text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
+            <a href={adm('/inbox')} className="mt-1 block rounded-lg px-2 py-2 pointer-coarse:py-2.5 text-ui font-medium text-muted-foreground no-underline hover:bg-accent hover:text-foreground">
               <Rich text={pt('<0>{more}</0> more {more|item|items}', { more })} tags={[<span className="tnum" />]} />
             </a>
           )}
           {total === 0 && issues.length > 0 && (
-            <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="size-4 shrink-0 text-read" />{pt('No pending comments or messages.')}</p>
+            <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="size-4 shrink-0 text-success" />{pt('No pending comments or messages.')}</p>
           )}
           {issues.length > 0 && (
             <ul className={cn('-mx-2 grid gap-0.5', 'mt-2 border-t pt-2')}>
@@ -180,7 +180,7 @@ function Row({ item, onAct }: { item: TodoItem; onAct: (a: Act) => void }) {
   return (
     <li className="relative overflow-hidden rounded-lg">
       {dx !== 0 && (
-        <div aria-hidden dir="ltr" className={cn('absolute inset-0 flex items-center px-4 text-sm font-semibold', dx > 0 ? 'justify-start bg-read/15 text-read' : 'justify-end bg-destructive/12 text-destructive')}>
+        <div aria-hidden dir="ltr" className={cn('absolute inset-0 flex items-center px-4 text-sm font-semibold', dx > 0 ? 'justify-start bg-success/20 text-success' : 'justify-end bg-destructive/10 text-destructive')}>
           {dx > 0 ? LABEL[primary] : LABEL.spam}
         </div>
       )}
@@ -192,7 +192,7 @@ function Row({ item, onAct }: { item: TodoItem; onAct: (a: Act) => void }) {
         onPointerUp={up}
         onPointerCancel={up}
       >
-        <span className={cn('mt-0.5 grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold', isComment ? 'bg-write/12 text-write' : 'bg-signal/12 text-signal')} aria-hidden>
+        <span className={cn('mt-0.5 grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold', isComment ? 'bg-write/10 text-write' : 'bg-signal/10 text-signal')} aria-hidden>
           {isComment ? item.name.charAt(0).toLocaleUpperCase('tr') : <Mail className="size-4" />}
         </span>
         <a href={href} className="min-w-0 flex-1 text-foreground no-underline" draggable={false}>
@@ -200,8 +200,8 @@ function Row({ item, onAct }: { item: TodoItem; onAct: (a: Act) => void }) {
             <b className="truncate font-medium">{item.name}</b>
             <span className="shrink-0 text-xs text-muted-foreground">{item.ago}</span>
           </span>
-          <span className="line-clamp-2 text-[0.8125rem] text-muted-foreground">{item.body}</span>
-          <span className="block truncate text-xs text-muted-foreground/80">{[isComment ? pt('Comment') : pt('Message'), item.detail, item.unanswered && pt('awaiting a reply')].filter(Boolean).join(' · ')}</span>
+          <span className="line-clamp-2 text-ui text-muted-foreground">{item.body}</span>
+          <span className="block truncate text-xs text-muted-foreground">{[isComment ? pt('Comment') : pt('Message'), item.detail, item.unanswered && pt('awaiting a reply')].filter(Boolean).join(' · ')}</span>
         </a>
         <span className="flex shrink-0 gap-1 self-center">
           {isComment && (
@@ -211,7 +211,7 @@ function Row({ item, onAct }: { item: TodoItem; onAct: (a: Act) => void }) {
             </button>
           )}
           <button type="button" onClick={() => onAct(primary)} title={LABEL[primary]} aria-label={`${item.name}: ${LABEL[primary]}`}
-            className="grid size-10 place-items-center rounded-full border bg-card text-read shadow-xs hover:bg-read/10 lg:size-8">
+            className="grid size-10 place-items-center rounded-full border bg-card text-success shadow-xs hover:bg-success/10 lg:size-8">
             <Check className="size-4" />
           </button>
         </span>

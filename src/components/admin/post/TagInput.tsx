@@ -29,14 +29,14 @@ export function TagInput({ value, onChange, pool, locale }: { value: string; onC
   return (
     <div className="grid gap-1.5">
       <div
-        className="flex min-h-9 flex-wrap items-center gap-1 rounded-md border border-input bg-card px-1.5 py-1 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25"
+        className="flex min-h-9 flex-wrap items-center gap-1 rounded-md border border-field bg-card px-1.5 py-1 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/60"
         onClick={() => input.current?.focus()}
       >
         {tags.map((t) => (
-          <span key={t} className="flex items-center gap-0.5 rounded-full bg-muted py-0.5 pe-1 ps-2 text-xs">
+          <span key={t} className="flex items-center gap-0.5 rounded-full bg-muted py-0.5 pe-1 ps-2 text-xs pointer-coarse:py-0 pointer-coarse:ps-3 pointer-coarse:pe-0 pointer-coarse:text-sm">
             {t}
-            <button type="button" onClick={() => set(tags.filter((x) => x !== t))} className="grid size-4 place-items-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground" aria-label={pt('Remove the tag {t}', { t })}>
-              <X className="size-3" />
+            <button type="button" onClick={() => set(tags.filter((x) => x !== t))} className="grid size-4 place-items-center rounded-full text-muted-foreground pointer-coarse:size-10 hover:bg-background hover:text-foreground" aria-label={pt('Remove the tag {t}', { t })}>
+              <X className="size-3 pointer-coarse:size-4" />
             </button>
           </span>
         ))}
@@ -71,14 +71,14 @@ export function TagInput({ value, onChange, pool, locale }: { value: string; onC
           onBlur={() => text.trim() && add(text)}
           placeholder={tags.length ? '' : pt('Type a tag, Enter')}
           aria-label={pt('Add a tag')}
-          className="h-6 min-w-24 flex-1 bg-transparent px-1 text-sm outline-none disabled:hidden"
+          className="h-6 pointer-coarse:h-10 min-w-24 flex-1 bg-transparent px-1 text-sm outline-none disabled:hidden"
         />
       </div>
       {suggestions.length > 0 && (
         <span className="flex flex-wrap items-center gap-1" aria-label={pt('Suggested tags')}>
           <span className="text-xs text-muted-foreground">{typing ? pt('Matching:') : pt('Suggestions:')}</span>
           {suggestions.map((t, i) => (
-            <button key={t} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => add(t)} className={cn('rounded-full border border-dashed px-2 py-0.5 text-xs text-muted-foreground hover:border-solid hover:text-foreground', picked && i === active && 'border-solid text-foreground')}>
+            <button key={t} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => add(t)} className={cn('rounded-full border border-dashed px-2 py-0.5 text-xs pointer-coarse:h-10 pointer-coarse:px-3.5 text-muted-foreground hover:border-solid hover:text-foreground', picked && i === active && 'border-solid text-foreground')}>
               + {t}
             </button>
           ))}

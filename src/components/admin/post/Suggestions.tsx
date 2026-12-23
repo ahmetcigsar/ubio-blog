@@ -52,7 +52,7 @@ export function Suggestions({ open, onOpenChange, loading, error, suggestions, d
               {shown.map(([f, label]) => (
                 <li key={f} className="grid gap-1 rounded-lg border p-3">
                   <div className="flex items-center gap-2">
-                    <span className="flex-1 text-[0.8125rem] font-medium text-muted-foreground">{label}</span>
+                    <span className="flex-1 text-ui font-medium text-muted-foreground">{label}</span>
                     <Button size="sm" variant={differs(f) ? 'outline' : 'ghost'} disabled={!differs(f)} onClick={() => onApply(patchOf(f))}>{differs(f) ? pt('Apply') : pt('Same')}</Button>
                   </div>
                   <p className="text-sm">{valueOf(suggestions, f) || <span className="text-muted-foreground">{pt('(no suggestion)')}</span>}</p>

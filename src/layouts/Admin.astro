@@ -95,8 +95,8 @@ const account = {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="theme-color" content="#f3f4fa" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0a0c16" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c0e16" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href={iconUrl} type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -120,7 +120,7 @@ const account = {
       <!-- Yan menü (geniş ekran): sayfanın kenarından ayrık duran mürekkep ray. Bölüm renkleri etkin sayfanın simgesinde
            ve yanındaki çizgide görünür. -->
       <aside data-yan-menu class="sticky top-0 hidden h-dvh p-3 pe-0 lg:block" aria-label={pt('Admin')}>
-        <div class="murekkep yan-ray relative flex h-full flex-col overflow-hidden rounded-3xl">
+        <div class="murekkep yan-ray relative flex h-full flex-col overflow-hidden rounded-2xl border">
           <!-- Panelin kimliği: sitenin kendi simgesi ve alan adı. Özet'e gider. -->
           <a href={adm()} class="relative flex h-16 shrink-0 items-center gap-3 px-4 no-underline outline-none focus-visible:bg-sidebar-accent" aria-label={pt('{siteHost}, Overview', { siteHost })}>
             <img src={iconUrl} alt="" width="36" height="36" class="size-9 shrink-0 rounded-[0.7rem] ring-1 ring-white/10" />
@@ -137,7 +137,7 @@ const account = {
           <nav class="yan-kaydir relative flex-1 overflow-y-auto px-3 pt-1 pb-3">
             {NAV.map((g, gi) => (
               <div class:list={['mb-3', GROUP_TONE[gi]]}>
-                {g.label && <div class="px-2.5 pb-1 text-xs font-medium text-sidebar-muted/85">{g.label}</div>}
+                {g.label && <div class="px-2.5 pb-1 text-xs font-medium text-sidebar-muted">{g.label}</div>}
                 <ul class="grid gap-0.5">
                   {g.items.map((n) => {
                     const active = n.key === current;
@@ -150,14 +150,14 @@ const account = {
                           data-kapali={n.off ? '' : undefined}
                           class:list={[
                             'group relative flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm no-underline outline-none transition-colors pointer-coarse:h-10',
-                            'text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring/70',
+                            'text-sidebar-muted hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60',
                             'aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-semibold aria-[current=page]:text-sidebar-foreground',
                           ]}
                         >
                           <n.icon className="size-4 shrink-0 transition-colors group-hover:text-(--ton) group-aria-[current=page]:text-(--ton) group-data-[kapali]:opacity-50" />
                           <span class="min-w-0 flex-1 truncate group-data-[kapali]:opacity-60">{n.label}</span>
-                          {n.module && <span class="hidden rounded-full border border-sidebar-border px-1.5 text-[0.6875rem] font-normal leading-[1.15rem] text-sidebar-muted group-data-[kapali]:inline">{pt('Off')}</span>}
-                          {counts[n.key] ? <span data-gelen-sayac class="tnum rounded-full bg-watch px-1.5 text-[0.7rem] font-bold leading-[1.15rem] text-sidebar">{counts[n.key]}</span> : null}
+                          {n.module && <span class="hidden rounded-full border border-sidebar-border px-1.5 text-2xs font-normal leading-[1.15rem] text-sidebar-muted group-data-[kapali]:inline">{pt('Off')}</span>}
+                          {counts[n.key] ? <span data-gelen-sayac class="tnum rounded-full bg-watch px-1.5 text-2xs font-bold leading-[1.15rem] text-sidebar">{counts[n.key]}</span> : null}
                         </a>
                       </li>
                     );
@@ -168,11 +168,11 @@ const account = {
           </nav>
 
           <!-- Sitenin durumu ve siteyi açma: rayın tabanında hep görünür. -->
-          <a href="/" target="_blank" rel="noopener" class="relative m-3 mt-0 flex h-10 shrink-0 items-center gap-2.5 rounded-xl border border-sidebar-border bg-white/[0.04] px-3 text-[0.8125rem] font-medium no-underline outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/70"
+          <a href="/" target="_blank" rel="noopener" class="relative m-3 mt-0 flex h-10 shrink-0 items-center gap-2.5 rounded-lg border border-sidebar-border bg-white/[0.04] px-3 text-ui font-medium no-underline outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/60"
             aria-label={pt('Open the site in a new tab')} title={maintenance ? pt('Maintenance mode is on') : mode === 'password' ? pt('The site is password protected') : pt('The website is public')}>
             <span class="relative grid size-2.5 shrink-0 place-items-center" aria-hidden="true">
               {maintenance && <span class="absolute size-2.5 rounded-full bg-caution/60 motion-safe:animate-ping"></span>}
-              <span class:list={['size-2 rounded-full', maintenance ? 'bg-caution' : mode === 'password' ? 'bg-listen' : 'bg-read']}></span>
+              <span class:list={['size-2 rounded-full', maintenance ? 'bg-caution' : mode === 'password' ? 'bg-listen' : 'bg-success']}></span>
             </span>
             <span class="min-w-0 flex-1 truncate">{pt('Open site')}</span>
             <ExternalLink className="size-4 shrink-0 text-sidebar-muted" />
@@ -188,59 +188,63 @@ const account = {
           'top-0 z-20 flex h-14 items-center gap-2 border-b px-4 backdrop-blur-xl sm:px-6 lg:gap-3 lg:px-8',
           focus ? 'hidden lg:flex lg:relative' : 'sticky',
           // Bakımda zemin karıştırılmaz (koyu temada turuncu + siyah kahverengiye döner): kalın turuncu alt çizgi yeter.
-          'bg-background/80', maintenance ? 'border-b-2 border-b-caution' : 'border-border/70',
+          'bg-background/90', maintenance ? 'border-b-2 border-b-caution' : 'border-border/70',
         ]} style="padding-top: env(safe-area-inset-top)">
-          <a href={adm()} class="shrink-0 rounded-[0.6rem] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/45 lg:hidden" aria-label={pt('{siteHost}, Overview', { siteHost })}>
+          <a href={adm()} class="-ms-1.5 grid size-11 shrink-0 place-items-center rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60 lg:hidden" aria-label={pt('{siteHost}, Overview', { siteHost })}>
             <img src={iconUrl} alt="" width="32" height="32" class="size-8 rounded-[0.6rem]" />
           </a>
-          <button type="button" data-komut aria-disabled="true" class="hidden h-9 w-64 shrink-0 items-center gap-2.5 rounded-lg border border-input bg-card px-3 text-sm text-muted-foreground shadow-xs transition-colors hover:border-[color-mix(in_srgb,var(--primary)_32%,var(--input))] hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/45 lg:flex xl:w-80">
+          <button type="button" data-komut aria-disabled="true" class="hidden h-9 w-64 shrink-0 items-center gap-2.5 rounded-lg border border-input bg-card px-3 text-sm text-muted-foreground shadow-xs transition-colors hover:border-[color-mix(in_srgb,var(--primary)_32%,var(--input))] hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60 lg:flex xl:w-80">
             <Search className="size-4" />
             <span class="flex-1 text-start">{pt('Search…')}</span>
-            <kbd class="rounded-md border bg-muted px-1.5 text-[0.7rem] font-medium leading-5">⌘K</kbd>
+            <kbd class="rounded-md border bg-muted px-1.5 text-2xs font-medium leading-5">⌘K</kbd>
           </button>
+          {/* Telefonda başlık yukarı kayınca sayfanın adı burada görünür; bakım ya da parola uyarısı varken yer onundur. */}
+          {!bare && mode === 'open' && <span class="ust-baslik min-w-0 truncate text-base font-semibold tracking-tight lg:hidden" aria-hidden="true">{title}</span>}
           <div class="flex min-w-0 items-center lg:ms-auto">
             {maintenance ? (
               <div class="flex min-w-0 items-center gap-2.5" role="status" data-bakim-seridi>
-                <span class="relative grid size-2.5 shrink-0 place-items-center" aria-hidden="true"><span class="absolute size-2.5 rounded-full bg-caution/50 motion-safe:animate-ping"></span><span class="size-2 rounded-full bg-caution" data-bakim-nokta></span></span>
+                <span class="relative grid size-2.5 shrink-0 place-items-center" aria-hidden="true"><span class="absolute size-2.5 rounded-full bg-caution/40 motion-safe:animate-ping"></span><span class="size-2 rounded-full bg-caution" data-bakim-nokta></span></span>
                 <a href={adm('/modules/maintenance')} class="min-w-0 truncate text-sm no-underline" data-bakim-metin>
                   <span class="font-semibold sm:hidden">{pt('In maintenance')}</span><span class="hidden font-semibold sm:inline">{pt('Maintenance mode is on')}</span><span class="hidden text-muted-foreground md:inline"> {pt('· visitors see the maintenance page')}</span>
                 </a>
-                {!onMaintenancePage && <button type="button" data-bakim-ac class="h-8 shrink-0 rounded-md bg-foreground px-3 text-[0.8125rem] font-semibold text-background transition-colors hover:bg-foreground/85 disabled:opacity-60 pointer-coarse:h-9" aria-label={pt('End maintenance')}><span class="sm:hidden">{pt('Finish')}</span><span class="hidden sm:inline">{pt('End maintenance')}</span></button>}
+                {!onMaintenancePage && <button type="button" data-bakim-ac class="h-8 shrink-0 rounded-md bg-foreground px-3 text-ui font-semibold text-background transition-colors hover:bg-foreground/85 disabled:opacity-60 pointer-coarse:h-10" aria-label={pt('End maintenance')}><span class="sm:hidden">{pt('Finish')}</span><span class="hidden sm:inline">{pt('End maintenance')}</span></button>}
               </div>
             ) : mode === 'password' ? (
-              <a href={adm('/site?section=access')} class="ton-listen flex min-w-0 items-center gap-2 rounded-full bg-listen/10 px-3 py-1 text-[0.8125rem] font-medium text-listen no-underline transition-colors hover:bg-listen/15">
+              <a href={adm('/site?section=access')} class="ton-listen flex min-w-0 items-center gap-2 rounded-full bg-listen/10 px-3 py-1 text-ui font-medium text-listen no-underline transition-colors hover:bg-listen/20">
                 <span class="size-2 shrink-0 rounded-full bg-listen" aria-hidden="true"></span><span class="truncate">{pt('The site is password protected')}</span>
               </a>
             ) : (
-              <a href={adm('/modules/maintenance')} class="hidden min-w-0 items-center gap-2 rounded-full bg-read/10 px-3 py-1 text-[0.8125rem] font-medium text-read no-underline transition-colors hover:bg-read/15 sm:flex lg:hidden" title={pt('Maintenance mode')}>
-                <span class="size-2 shrink-0 rounded-full bg-read" aria-hidden="true"></span><span class="truncate">{pt('The website is public')}</span>
+              <a href={adm('/modules/maintenance')} class="hidden min-w-0 items-center gap-2 rounded-full bg-success/10 px-3 py-1 text-ui font-medium text-success no-underline transition-colors hover:bg-success/20 md:flex lg:hidden" title={pt('Maintenance mode')}>
+                <span class="size-2 shrink-0 rounded-full bg-success" aria-hidden="true"></span><span class="truncate">{pt('The website is public')}</span>
               </a>
             )}
           </div>
           <div class="ms-auto flex shrink-0 items-center gap-0.5 lg:ms-0 lg:gap-1">
-            <button type="button" data-komut aria-disabled="true" class="grid size-10 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 lg:hidden" aria-label={pt('Search ##verb')}>
+            <button type="button" data-komut aria-disabled="true" class="grid size-10 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60 lg:hidden" aria-label={pt('Search ##verb')}>
               <Search className="size-[1.15rem]" />
             </button>
             <NotificationBell client:idle alerts={alerts} />
-            <a href="/" target="_blank" rel="noopener" class="grid size-10 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 lg:hidden" aria-label={pt('Open the site in a new tab')} title={pt('Open site')}>
+            <a href="/" target="_blank" rel="noopener" class="grid size-10 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60 lg:hidden" aria-label={pt('Open the site in a new tab')} title={pt('Open site')}>
               <ExternalLink className="size-[1.15rem]" />
             </a>
             <AccountMenu client:idle {...account} />
           </div>
         </header>
 
-        <main class:list={['mx-auto w-full px-4 sm:px-6 lg:px-8 lg:pb-16', focus ? 'pb-12' : 'pb-32', wide ? 'max-w-[110rem]' : 'max-w-[74rem]', bare ? 'pt-0' : 'pt-6 lg:pt-8']}>
-          {!bare && <div class="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 lg:mb-8">
+        <main class:list={['mx-auto w-full px-4 sm:px-6 lg:px-8 lg:pb-16', focus ? 'pb-12' : 'pb-32', wide ? 'max-w-[110rem]' : 'max-w-[74rem]', bare ? 'pt-0' : 'pt-4 sm:pt-6 lg:pt-8']}>
+          {!bare && <div class="mb-4 flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:mb-6 lg:mb-8 lg:items-end lg:gap-x-6">
             <div class="min-w-0">
               {back && (
                 <a data-geri href={back.href} class="-ms-2 mb-1 inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground no-underline transition-colors hover:bg-accent hover:text-foreground lg:mb-2 lg:min-h-8">
                   <ArrowLeft className="size-4" />{back.label}
                 </a>
               )}
-              <h1 class="text-[1.625rem] leading-tight font-bold tracking-tight [font-stretch:90%] sm:text-[1.875rem]">{title}</h1>
-              {description && <p class="mt-1.5 max-w-[65ch] text-sm text-muted-foreground">{description}</p>}
+              <h1 class="text-2xl leading-tight font-bold tracking-tight [font-stretch:90%] sm:text-3xl">{title}</h1>
+              {description && <p class="mt-1.5 max-w-[65ch] text-sm text-muted-foreground max-sm:sr-only">{description}</p>}
             </div>
-            {Astro.slots.has('actions') && <div class="flex flex-wrap items-center gap-2"><slot name="actions" /></div>}
+            <!-- Sayfanın ana düğmesi her sayfada burada, başlığın karşısındadır. Etkileşimli sayfalar düğmesini
+                 components/admin/PageActions ile buraya çizer. -->
+            <div id="sayfa-islemleri" class="ms-auto flex flex-wrap items-center justify-end gap-2 empty:hidden max-sm:has-[[data-tam]]:w-full"><slot name="actions" /></div>
           </div>}
           <slot />
         </main>
@@ -248,14 +252,15 @@ const account = {
     </div>
 
     <!-- Alt sekme çubuğu (telefon): ekranın altında yüzen mürekkep ada; ortada "Yeni". -->
-    <nav class:list={['pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 lg:hidden', focus && 'hidden']} style="padding-bottom: calc(0.5rem + env(safe-area-inset-bottom))" aria-label={pt('Admin')}>
+    <nav data-alt-cubuk class:list={['pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 lg:hidden', focus && 'hidden']} style="padding-bottom: calc(0.5rem + env(safe-area-inset-bottom))" aria-label={pt('Admin')}>
       <ul class="murekkep pointer-events-auto mx-auto grid h-14 max-w-md grid-cols-5 items-center rounded-[1.25rem] px-1 shadow-pop ring-1 ring-white/10">
         {tabs.map((t) =>
           t ? (
-            <li class={t.tone}>
+            <li class:list={['relative', t.tone]}>
               <a href={t.href} aria-current={current === t.key ? 'page' : undefined}
-                class:list={['group flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[0.6875rem] font-medium no-underline outline-none focus-visible:ring-2 focus-visible:ring-ring/70', current === t.key ? 'text-sidebar-foreground' : 'text-sidebar-muted']}>
+                class:list={['group flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-2xs font-medium no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60', current === t.key ? 'text-sidebar-foreground' : 'text-sidebar-muted']}>
                 <t.icon className="size-5 group-aria-[current=page]:text-(--ton)" /><span class="max-w-full truncate tracking-tight">{t.label}</span>
+                {counts[t.key] ? <span data-gelen-sayac class="tnum absolute top-0.5 start-1/2 ms-1.5 rounded-full bg-watch px-1.5 text-2xs font-bold leading-4 text-sidebar">{counts[t.key]}</span> : null}
               </a>
             </li>
           ) : (
@@ -268,9 +273,8 @@ const account = {
         )}
         <li class="ton-listen">
           <button type="button" popovertarget="menu-sayfasi"
-            class:list={['relative flex h-12 w-full flex-col items-center justify-center gap-0.5 rounded-xl text-[0.6875rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/70', inMenu ? 'text-sidebar-foreground' : 'text-sidebar-muted']}>
+            class:list={['relative flex h-12 w-full flex-col items-center justify-center gap-0.5 rounded-lg text-2xs font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60', inMenu ? 'text-sidebar-foreground' : 'text-sidebar-muted']}>
             <Menu className={inMenu ? 'size-5 text-(--ton)' : 'size-5'} />{pt('Menu')}
-            {inbox > 0 && <span data-gelen-sayac class="tnum absolute top-0.5 start-1/2 ms-1.5 rounded-full bg-watch px-1.5 text-[0.65rem] font-bold leading-4 text-sidebar">{inbox}</span>}
           </button>
         </li>
       </ul>
@@ -289,13 +293,13 @@ const account = {
               {items.map((n) => (
                 <li class="has-[>[data-kapali]:not([aria-current])]:hidden">
                   <a href={n.href} aria-current={n.key === current ? 'page' : undefined} data-modul={n.module} data-kapali={n.off ? '' : undefined}
-                    class="group flex h-12 items-center gap-2.5 rounded-xl border bg-card px-2.5 text-sm font-medium no-underline outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-[current=page]:border-(--ton)/45 aria-[current=page]:bg-(--ton)/8">
+                    class="group flex h-12 items-center gap-2.5 rounded-lg border bg-card px-2.5 text-sm font-medium no-underline outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/60 aria-[current=page]:border-(--ton)/40 aria-[current=page]:bg-(--ton-fill)/10">
                     <span class="ikon-kutu relative size-8 rounded-lg group-data-[kapali]:opacity-50">
                       <n.icon />
-                      {counts[n.key] ? <span data-gelen-sayac class="tnum absolute -top-1.5 -end-1.5 rounded-full bg-watch px-1.5 text-[0.65rem] font-bold leading-4 text-white ring-2 ring-popover dark:text-black">{counts[n.key]}</span> : null}
+                      {counts[n.key] ? <span data-gelen-sayac class="tnum absolute -top-1.5 -end-1.5 rounded-full bg-watch px-1.5 text-2xs font-bold leading-4 text-white ring-2 ring-popover dark:text-black">{counts[n.key]}</span> : null}
                     </span>
                     <span class="min-w-0 flex-1 truncate group-data-[kapali]:opacity-60">{n.label}</span>
-                    {n.module && <span class="hidden rounded-full border px-1.5 text-[0.6875rem] font-normal leading-5 text-muted-foreground group-data-[kapali]:inline">{pt('Off')}</span>}
+                    {n.module && <span class="hidden rounded-full border px-1.5 text-2xs font-normal leading-5 text-muted-foreground group-data-[kapali]:inline">{pt('Off')}</span>}
                   </a>
                 </li>
               ))}
@@ -337,7 +341,7 @@ const account = {
     <!-- Yeniden doğrulama: önemli işlemlerden önce passkey ya da e-posta kodu (bkz. components/admin/reauth.ts). -->
     <dialog id="panel-dogrula" aria-labelledby="panel-dogrula-baslik"
       class="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border bg-popover p-5 text-popover-foreground shadow-pop sm:p-6">
-      <span class="ikon-kutu ton-read size-11 rounded-xl"><ShieldCheck /></span>
+      <span class="ikon-kutu ton-success size-11 rounded-lg"><ShieldCheck /></span>
       <h2 id="panel-dogrula-baslik" class="mt-4 text-lg font-semibold">{pt('Confirm it’s you')}</h2>
       <p class="mt-1 text-sm text-muted-foreground"><Rich text={pt('This is an important action. The confirmation stays valid for <0>10</0> minutes.')} tags={[{ is: 'span', 'data-dg-dakika': true }]} /></p>
       <div data-dg-passkey class="mt-5">
@@ -524,7 +528,7 @@ const account = {
             const res = await fetch('/api/admin/module', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'maintenance', enabled: false }) });
             if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || (res.status === 401 ? pt('Your session has ended.') : pt('The site could not be opened.')));
             text.textContent = pt('The site is open to visitors.');
-            strip.querySelector('[data-bakim-nokta]')?.setAttribute('style', 'background: var(--read)');
+            strip.querySelector('[data-bakim-nokta]')?.setAttribute('style', 'background: var(--success-fill)');
             button.remove();
             setTimeout(() => location.reload(), 1200);
           } catch (e) {

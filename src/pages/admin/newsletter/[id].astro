@@ -194,14 +194,14 @@ const localInput = (d: Date) => zonedInput(d);
             [pt('Clicks'), detail!.clicks],
             [pt('Unsubscribed'), issue.leftCount],
           ].map(([label, value]) => (
-            <div class="rounded-2xl border bg-card p-4 shadow-tile"><dt class="text-[0.8125rem] font-medium text-muted-foreground">{label}</dt><dd class="tnum mt-2 text-3xl leading-none font-bold tracking-tight">{n(value as number)}</dd></div>
+            <div class="rounded-2xl border bg-card p-4 shadow-tile"><dt class="text-ui font-medium text-muted-foreground">{label}</dt><dd class="tnum mt-2 text-3xl leading-none font-bold tracking-tight">{n(value as number)}</dd></div>
           ))}
         </dl>
 
         <section class={`${card} grid gap-3 text-sm`}>
           <p>
             {issue.status === 'sending'
-              ? <><Rich text={pt('<0>Sending</0> · {pending} {pending|delivery|deliveries} in the queue. Failed ones are tried {MAX_ATTEMPTS} times, five minutes apart.', { pending: n(detail!.pending), MAX_ATTEMPTS })} tags={[{ is: 'span', class: 'font-medium', style: 'color:var(--signal)' }]} /></>
+              ? <><Rich text={pt('<0>Sending</0> · {pending} {pending|delivery|deliveries} in the queue. Failed ones are tried {MAX_ATTEMPTS} times, five minutes apart.', { pending: n(detail!.pending), MAX_ATTEMPTS })} tags={[{ is: 'span', class: 'font-medium', style: 'color:var(--info)' }]} /></>
               : issue.status === 'paused'
                 ? <><span class="font-medium" style="color:var(--caution)">{pt('Paused ##issue')}</span> · {pt('{n} {n|subscriber is|subscribers are} still waiting.', { n: n(Math.max(0, left)) })}</>
               : issue.status === 'cancelled'

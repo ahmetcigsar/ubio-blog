@@ -5,7 +5,7 @@ import { pt } from '../../lib/pt';
 interface Props { codes: string[]; class?: string }
 const { codes, class: cls = 'p-4' } = Astro.props;
 ---
-<div class:list={['ton-read yuzey-ton', cls]} id="yeni-kodlar" data-kodlar={codes.join('\n')}>
+<div class:list={['ton-success yuzey-ton', cls]} id="yeni-kodlar" data-kodlar={codes.join('\n')}>
   <p class="text-sm font-semibold">{pt('Your new recovery codes')}</p>
   <p class="mt-1 text-xs text-muted-foreground">{pt('They are not shown again. Save them in your password manager or somewhere safe; each code works once.')}</p>
   <ol class="mt-3 grid max-w-md grid-cols-2 gap-x-6 gap-y-1.5 font-mono text-sm tnum" dir="ltr">

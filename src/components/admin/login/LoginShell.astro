@@ -52,7 +52,7 @@ const own = tone?.light ? `--ozel-acik: ${tone.light}; --ozel-koyu: ${tone.dark}
       const t = scheme === 'auto' ? localStorage.getItem(THEME_KEY) : scheme;
       const dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
       document.documentElement.classList.toggle('dark', dark);
-      if (paper) document.querySelector('meta[name="theme-color"]').content = dark ? '#0a0c16' : '#f3f4fa';
+      if (paper) document.querySelector('meta[name="theme-color"]').content = dark ? '#0c0e16' : '#f4f5f8';
     </script>
     {view.fontCss && <style is:inline set:html={view.fontCss} />}
     {/* Giriş başarılı olunca yapraklar kapanarak panele geçer (bkz. SignInExit). */}
@@ -78,7 +78,7 @@ const own = tone?.light ? `--ozel-acik: ${tone.light}; --ozel-koyu: ${tone.dark}
           <Back class:list={[LINK, '-me-2.5 shrink-0']} href={preview ? undefined : '/'}><ArrowLeft aria-hidden="true" />{pt('Back to the site')}</Back>
         </div>
         <h1 id="giris-baslik" class="giris-baslik" data-ayar={edits('heading')}>{heading}</h1>
-        {note && <p data-ayar={edits('note')} class="mt-2 text-[0.9375rem] leading-normal text-pretty break-words text-muted-foreground">{note}</p>}
+        {note && <p data-ayar={edits('note')} class="mt-2 text-base leading-normal text-pretty break-words text-muted-foreground">{note}</p>}
         <slot />
       </section>
     </main>

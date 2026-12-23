@@ -6,13 +6,13 @@ import { isTimeZone, timeZone, zonedDay } from '../../lib/time';
 import { reviewsOn } from '../../lib/server/reviews';
 import Admin from '../../layouts/Admin.astro';
 import SaveBar from '../../components/admin/SaveBar.astro';
-import SectionTabs from '../../components/admin/SectionTabs.astro';
+import Sections from '../../components/admin/Sections.astro';
 import Block from '../../components/admin/system/Block.astro';
 import Row from '../../components/admin/system/Row.astro';
 import ImageField from '../../components/admin/site/ImageField.astro';
 import MenuEditor from '../../components/admin/site/MenuEditor';
 import Toggle from '../../components/admin/site/Toggle.astro';
-import { ChevronLeft, ChevronRight, FileText, LayoutGrid, LockKeyhole, UserRound } from 'lucide-react';
+import { FileText, LayoutGrid, LockKeyhole, UserRound } from 'lucide-react';
 import { FormError } from '../../lib/server/admin';
 import { audit } from '../../lib/server/audit';
 import { getAvatar, getPage, getSettings, listTags, setSetting, siteName } from '../../lib/server/content';
@@ -212,7 +212,7 @@ const linkTargets = [
 const card = 'rounded-2xl border bg-card shadow-tile';
 /** Dillere göre yan yana alanlar: tek dilli sitede alan tam genişlikte kalır. */
 const lgrid = multi ? 'grid gap-5 lg:grid-cols-2' : 'grid gap-5';
-const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+const label = 'text-ui font-medium text-muted-foreground';
 const hint = 'text-xs text-muted-foreground';
 const iconSrc = `/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}`;
 // Kapalı satırların özetleri.
@@ -227,20 +227,7 @@ const zones = [...new Set([timeZone(), 'UTC', ...zoneList])];
 const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date());
 ---
 <Admin title={pt('Site')} current="site">
-  <SectionTabs class="max-lg:hidden" tabs={SECTIONS.map((x) => ({ href: adm(`/site?section=${x.slug}`), label: x.label, icon: x.icon, current: x.key === section }))} />
-  <nav aria-label={pt('Section')} class="bolum-nav lg:!hidden" data-secili={explicit || undefined}>
-    {SECTIONS.map((x) => (
-      <a href={adm(`/site?section=${x.slug}`)}>
-        <x.icon className="size-4" />
-        <span class="grid min-w-0 flex-1"><span>{x.label}</span><span class="bolum-ipucu">{x.hint}</span></span>
-        {STATE[x.key] && <span class="max-w-[35%] shrink-0 truncate text-xs text-muted-foreground">{STATE[x.key]}</span>}
-        <ChevronRight className="bolum-ok !ms-0" />
-      </a>
-    ))}
-  </nav>
-
-  <div class:list={['grid gap-8 lg:gap-10', !explicit && 'max-lg:hidden']}>
-    <div class="bolum-baslik !mb-0"><a href={adm('/site')} aria-label={pt('All sections')}><ChevronLeft className="size-5" /></a><h2 class="text-lg font-semibold">{SECTIONS.find((x) => x.key === section)?.label}</h2></div>
+  <Sections base="/site" sections={SECTIONS.map((x) => ({ ...x, state: STATE[x.key] }))} current={slugOf(section)} explicit={explicit}>
     {saved && <p class="notice" role="status">{pt('Saved.')}</p>}
     {error && <p class="notice error" role="alert">{error}</p>}
 
@@ -387,8 +374,8 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
         <Block id="erisim" title={pt('Who can see the site')} hint={pt('You always see the site while signed in.')}>
           <div class={`${card} divide-y overflow-hidden`} role="radiogroup" aria-labelledby="h-erisim">
             {MODES.map((m) => (
-              <label class="flex cursor-pointer items-start gap-3 px-4 py-3.5 has-checked:bg-muted/40">
-                <input type="radio" name="siteMode" value={m.key} checked={mode === m.key} class="mt-0.5 size-4 shrink-0 accent-[var(--write)]" />
+              <label class="flex cursor-pointer items-start gap-3 px-4 py-3.5 has-checked:bg-muted/50">
+                <input type="radio" name="siteMode" value={m.key} checked={mode === m.key} class="mt-0.5 size-4 shrink-0" />
                 <span class="grid gap-0.5"><span class="text-sm font-medium">{m.label}</span><span class={hint}><Rich text={m.hint} tags={[{ is: 'a', href: adm('/modules/maintenance'), class: 'underline underline-offset-2' }]} /></span></span>
               </label>
             ))}
@@ -408,7 +395,7 @@ const nowThere = new Intl.DateTimeFormat(panelTag(), { timeZone: timeZone(), wee
       </form>
     )}
 
-  </div>
+  </Sections>
   <script>
     import '../../scripts/admin-forms';
     import '../../scripts/image-fields';

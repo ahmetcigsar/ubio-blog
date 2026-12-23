@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 
-const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
 
 /** Metindeki bir görselin alt metni ve altyazısı: Markdown'ı elle düzenlemeden. */
 export function ImageSettings({ image, onApply, onClose }: {
@@ -35,11 +35,11 @@ export function ImageSettings({ image, onApply, onClose }: {
         >
           {image && <img src={image.url} alt="" className="max-h-48 w-full rounded-lg border bg-muted object-contain" />}
           <label className="grid gap-1.5">
-            <span className="text-[0.8125rem] font-medium text-muted-foreground">{pt('Alt text')}</span>
+            <span className="text-ui font-medium text-muted-foreground">{pt('Alt text')}</span>
             <input autoFocus value={alt} maxLength={200} onChange={(e) => setAlt(e.target.value)} placeholder={pt('What is in the image? Describe it briefly.')} className={field} />
           </label>
           <label className="grid gap-1.5">
-            <span className="text-[0.8125rem] font-medium text-muted-foreground"><Rich text={pt('Caption <0>(optional)</0>')} tags={[<span className="font-normal" />]} /></span>
+            <span className="text-ui font-medium text-muted-foreground"><Rich text={pt('Caption <0>(optional)</0>')} tags={[<span className="font-normal" />]} /></span>
             <input value={caption} maxLength={300} onChange={(e) => setCaption(e.target.value)} className={field} />
           </label>
           <DialogFooter>

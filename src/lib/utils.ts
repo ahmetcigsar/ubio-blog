@@ -1,5 +1,8 @@
 import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { extendTailwindMerge } from 'tailwind-merge';
+
+// `text-ui` renk değil boydur (bkz. styles/admin.css).
+const twMerge = extendTailwindMerge({ extend: { theme: { text: ['ui'] } } });
 
 /** Tailwind sınıflarını birleştirir; çakışanlarda sonuncusu kazanır (shadcn/ui yardımcısı). */
 export function cn(...inputs: ClassValue[]) {

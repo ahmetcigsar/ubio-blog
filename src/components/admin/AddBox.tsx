@@ -94,7 +94,7 @@ export default function AddBox({ create }: { create: CreateItem[] }) {
               onValueChange={setQuery}
               maxLength={500}
               placeholder={pt('What would you like to add? A title or a link…')}
-              className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-[0.9375rem]"
+              className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
             />
             <button type="button" onClick={close} className="shrink-0 text-sm text-muted-foreground hover:text-foreground">{pt('Close')}</button>
           </div>
@@ -103,8 +103,8 @@ export default function AddBox({ create }: { create: CreateItem[] }) {
               <CommandPrimitive.Group className={cn('[&_[cmdk-group-items]]:grid [&_[cmdk-group-items]]:gap-2', create.length === 3 ? '[&_[cmdk-group-items]]:grid-cols-3' : '[&_[cmdk-group-items]]:grid-cols-2', create.length === 4 && 'sm:[&_[cmdk-group-items]]:grid-cols-4', create.length > 4 && 'sm:[&_[cmdk-group-items]]:grid-cols-5')}>
                 {create.map((c) => (
                   <CommandPrimitive.Item key={c.href} value={c.href} onSelect={() => go(c.href)}
-                    style={{ '--ton': `var(--${c.tone})` } as React.CSSProperties}
-                    className="flex h-[5.25rem] cursor-pointer flex-col justify-between rounded-xl border bg-card p-3 text-sm font-semibold select-none transition-colors data-[selected=true]:border-(--ton)/55 data-[selected=true]:bg-(--ton)/8">
+                    style={{ '--ton': `var(--${c.tone})`, '--ton-fill': `var(--${c.tone}-fill)` } as React.CSSProperties}
+                    className="flex h-[5.25rem] cursor-pointer flex-col justify-between rounded-lg border bg-card p-3 text-sm font-semibold select-none transition-colors data-[selected=true]:border-(--ton)/40 data-[selected=true]:bg-(--ton-fill)/10">
                     <span aria-hidden className="ikon-kutu size-8 rounded-lg">{c.kind === 'post' ? <FileText /> : c.kind === 'review' ? <Star /> : c.kind === 'page' ? <Files /> : c.kind === 'file' ? <Upload /> : <Lightbulb />}</span>
                     <span className="truncate">{c.label}</span>
                   </CommandPrimitive.Item>

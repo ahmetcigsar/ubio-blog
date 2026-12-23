@@ -24,10 +24,10 @@ const storage = storageHealth();
 const version = versionInfo();
 const update = availableUpdate();
 
-const tone = !issues.length ? 'var(--read)' : issues.some((i) => i.serious) ? 'var(--watch)' : 'var(--caution)';
+const tone = !issues.length ? 'var(--success)' : issues.some((i) => i.serious) ? 'var(--destructive)' : 'var(--caution)';
 const JOB: Record<JobState, { label: string; tone: string; icon: typeof CircleCheck }> = {
-  ok: { label: pt('Running'), tone: 'var(--read)', icon: CircleCheck },
-  error: { label: pt('Error'), tone: 'var(--watch)', icon: CircleAlert },
+  ok: { label: pt('Running'), tone: 'var(--success)', icon: CircleCheck },
+  error: { label: pt('Error'), tone: 'var(--destructive)', icon: CircleAlert },
   late: { label: pt('Late'), tone: 'var(--caution)', icon: CircleAlert },
   waiting: { label: pt('Waiting for the first run'), tone: 'var(--muted-foreground)', icon: CircleDashed },
   off: { label: pt('Off'), tone: 'var(--muted-foreground)', icon: CirclePause },
@@ -50,7 +50,7 @@ const facts = [
   </div>
   {issues.map((i) => (
     <a href={`${adm(`/system?section=${i.section}`)}${i.anchor ? `#${i.anchor}` : ''}`} class="flex min-h-14 items-center gap-3 px-5 py-2.5 text-foreground no-underline -outline-offset-2 hover:bg-accent sm:px-6">
-      <span class="size-2 shrink-0 rounded-full" style={`background: ${i.serious ? 'var(--watch)' : 'var(--caution)'}`} aria-hidden="true"></span>
+      <span class="size-2 shrink-0 rounded-full" style={`background: ${i.serious ? 'var(--destructive)' : 'var(--caution)'}`} aria-hidden="true"></span>
       <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{i.label}</span><span class="line-clamp-2 text-xs break-words text-muted-foreground">{i.detail}</span></span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
     </a>
@@ -67,7 +67,7 @@ const facts = [
 
 <Block id="hatalar" title={pt('Server errors')} hint={pt('The last 50 errors since the server started. All of them are in the server log.')}>
   {errors.length === 0 ? (
-    <p class="flex items-center gap-2.5 rounded-2xl border bg-card px-4 py-3.5 text-sm text-muted-foreground shadow-tile"><CheckCircle2 className="size-4 shrink-0 text-read" />{pt('No errors.')}</p>
+    <p class="flex items-center gap-2.5 rounded-2xl border bg-card px-4 py-3.5 text-sm text-muted-foreground shadow-tile"><CheckCircle2 className="size-4 shrink-0 text-success" />{pt('No errors.')}</p>
   ) : (
     <ol class={rows}>
       {errors.slice(0, 20).map((e) => {

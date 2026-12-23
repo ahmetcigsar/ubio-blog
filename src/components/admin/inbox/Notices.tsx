@@ -29,7 +29,7 @@ export function Notices({ initial }: { initial: InboxNotices }) {
   const row = 'flex items-start gap-3 rounded-lg border px-3 py-2.5 has-checked:border-ring has-checked:bg-accent cursor-pointer';
   return (
     <Dialog>
-      <DialogTrigger asChild><Button size="sm" variant="outline"><Bell />{pt('Notification settings')}</Button></DialogTrigger>
+      <DialogTrigger asChild><Button variant="outline" className="max-sm:px-3" title={pt('Notification settings')}><Bell /><span className="max-sm:sr-only">{pt('Notification settings')}</span></Button></DialogTrigger>
       <DialogContent>
         <DialogTitle>{pt('Inbox notifications')}</DialogTitle>
         <DialogDescription>{pt('How you hear about new comments and messages.')}</DialogDescription>
@@ -41,11 +41,11 @@ export function Notices({ initial }: { initial: InboxNotices }) {
           <h3 className="font-semibold">{pt('By email')}</h3>
           {!n.email && <p className="text-xs text-muted-foreground">{pt('Notifications cannot be sent because ADMIN_EMAIL is not set (see System).')}</p>}
           <label className={row}>
-            <input type="radio" name="inbox-digest" className="mt-0.5 accent-[color:var(--write)]" checked={!n.digest} onChange={() => void save({ digest: false, hour: n.hour })} />
+            <input type="radio" name="inbox-digest" className="mt-0.5" checked={!n.digest} onChange={() => void save({ digest: false, hour: n.hour })} />
             <span><span className="block font-medium">{pt('One email for each item')}</span><span className="text-xs text-muted-foreground">{pt('Sent as soon as a comment or message arrives.')}</span></span>
           </label>
           <label className={row}>
-            <input type="radio" name="inbox-digest" className="mt-0.5 accent-[color:var(--write)]" checked={n.digest} onChange={() => void save({ digest: true, hour: n.hour })} />
+            <input type="radio" name="inbox-digest" className="mt-0.5" checked={n.digest} onChange={() => void save({ digest: true, hour: n.hour })} />
             <span><span className="block font-medium">{pt('One summary a day')}</span><span className="text-xs text-muted-foreground">{pt('Everything new in one email. On days with nothing new, no email is sent.')}</span></span>
           </label>
           {n.digest && (

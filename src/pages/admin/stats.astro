@@ -1,11 +1,14 @@
 ---
 import { panelLocale, panelTag, pt } from '../../lib/pt';
 import { adm } from '../../lib/admin-path';
-// İstatistikler: sitenin bütün sayıları tek sayfada. Hepsi seçilen aralığa göre hesaplanır (bkz. lib/server/dashboard.ts).
+// İstatistikler dört bölümde (?section=): Genel (dönemin rakamları, anlık, ziyaretler), İçerik (sayfalar, yazılar, indirmeler),
+// Kaynaklar (nereden geldiler, ne aradılar, neye tıkladılar) ve Kitle. Hepsi seçilen aralığa göre hesaplanır; yalnızca açık
+// bölümün sayıları sorulur (bkz. lib/server/dashboard.ts).
 import Admin from '../../layouts/Admin.astro';
 import { counterDays, topReferrers, topSearches } from '../../lib/server/traffic';
 import TopList from '../../components/admin/dashboard/TopList.astro';
-import { Download, Globe, Search } from 'lucide-react';
+import SectionTabs from '../../components/admin/SectionTabs.astro';
+import { ChartColumn, Download, FileText, Globe, Search, Users } from 'lucide-react';
 import { downloadsOn } from '../../lib/server/downloads';
 import { downloadsTotal, topDownloads } from '../../lib/server/download-stats';
 import { activity, audience, kpis, linkPerformance, movers, pageNamer, pageTable, periodLabel, postPerformance, rangeOf, trafficSplit, trafficSummary } from '../../lib/server/dashboard';
@@ -35,56 +38,67 @@ const ago = (d: Date) => {
   return days < 1 ? pt('today') : days === 1 ? pt('yesterday') : days < 30 ? pt('{days} {days|day|days} ago', { days }) : formatDate(d, panelLocale());
 };
 
-const kpiRow = kpis(range);
-const summary = trafficSummary(range);
-const pages = pageTable(range, name);
-const change = comparable ? movers(range, name) : null;
-const perf = postPerformance(range);
-const split = trafficSplit(range);
-const linkRows = linkPerformance(range);
-const act = activity();
-const aud = audience();
-const downloads = downloadsOn() ? { rows: topDownloads(range), total: downloadsTotal(range) } : null;
+const SECTIONS = [
+  { slug: 'general', label: pt('General ##stats'), icon: ChartColumn },
+  { slug: 'content', label: pt('Content'), icon: FileText },
+  { slug: 'sources', label: pt('Sources ##stats'), icon: Globe },
+  { slug: 'audience', label: pt('Audience'), icon: Users },
+] as const;
+type Slug = (typeof SECTIONS)[number]['slug'];
+const section: Slug = SECTIONS.find((x) => x.slug === Astro.url.searchParams.get('section'))?.slug ?? 'general';
+const href = (slug: Slug) => adm(`/stats?section=${slug}&days=${range}`);
+
+const general = section === 'general' ? { kpis: kpis(range), summary: trafficSummary(range), live: liveVisitors() } : null;
+const content = section === 'content' ? {
+  pages: pageTable(range, name),
+  change: comparable ? movers(range, name) : null,
+  posts: postPerformance(range),
+  downloads: downloadsOn() ? { rows: topDownloads(range), total: downloadsTotal(range) } : null,
+} : null;
+const sources = section === 'sources' ? { referrers: topReferrers(range), searches: topSearches(range), links: linkPerformance(range), split: trafficSplit(range) } : null;
+const people = section === 'audience' ? { activity: activity(), audience: audience() } : null;
 ---
 <Admin title={pt('Statistics')} current="istatistikler">
-  <RangeNav slot="actions" base={adm('/stats')} range={range} />
+  <RangeNav slot="actions" base={adm('/stats')} range={range} section={section} />
+  <SectionTabs fit tabs={SECTIONS.map((x) => ({ ...x, href: href(x.slug), current: x.slug === section }))} />
 
   <div class="grid gap-3 lg:grid-cols-12">
-    <section class="grid grid-cols-2 gap-3 lg:col-span-12 lg:grid-cols-4" aria-label={pt('Last {period}', { period })}>
-      {kpiRow.map((k) => <Kpi kpi={k} period={period} />)}
-    </section>
-
-    <!-- Bölüm atlama: telefonda uzun sayfada istenen bölüme tek dokunuşla gidilir; üst çubuğun altında sabit durur. -->
-    <nav aria-label={pt('Sections')} class="yana-kay sticky top-14 z-10 -mx-4 flex gap-1.5 bg-background/90 px-4 py-2 backdrop-blur-md lg:hidden">
-      {[['h-anlik', pt('Live ##now')], ['h-ziyaret', pt('Visits')], ['h-sayfalar', pt('Pages')], ['h-yazilar', pt('Posts')], ['h-dagilim', pt('Traffic')], ['h-kaynaklar', pt('Referrers')], ['h-aramalar', pt('Searches')], ['h-tiklama', pt('Links')], ...(downloads ? [['h-indirme', pt('Downloads')]] : []), ['h-etkinlik', pt('Activity')], ['h-kitle', pt('Audience')]].map(([id, label]) => (
-        <a href={`#${id}`} class="inline-flex h-9 shrink-0 items-center rounded-full border bg-card px-3.5 text-sm font-medium whitespace-nowrap text-muted-foreground no-underline hover:text-foreground">{label}</a>
-      ))}
-    </nav>
-
-    <LiveVisitors client:load initial={liveVisitors()} className="lg:col-span-12" />
-
-    <!-- Trafik -->
-    <Visits data={summary} range={range} class="lg:col-span-8" />
-    <Weekdays values={summary.weekdays} class="lg:col-span-4" />
-    <PageTable data={pages} range={range} class="lg:col-span-7" />
-    <Movers data={change} range={range} class="lg:col-span-5" />
-
-    <TopList id="h-kaynaklar" icon={Globe} title={pt('Referring sites')} range={range} class="lg:col-span-6" rows={topReferrers(range).map((r) => ({ ...r, href: `https://${r.label}` }))}
-      empty={pt('Sites that send you visitors appear here.')} note={pt('Only the domain is counted, not the page or the visitor.')} />
-    <TopList id="h-aramalar" icon={Search} title={pt('Searches on the site')} range={range} class="lg:col-span-6" rows={topSearches(range).map((r) => ({ label: r.label, n: r.n, flag: r.results === 0 ? pt('no results') : undefined }))}
-      empty={pt('What visitors search for appears here.')} note={pt('A search with no results can be an idea for a post.')} />
-
-    <!-- İçerik -->
-    <PostPerformance data={perf} range={range} ago={ago} class="lg:col-span-12" />
-    <TrafficSplit data={split} class="lg:col-span-6" />
-    <LinkClicks rows={linkRows} range={range} limit={10} class="lg:col-span-6" />
-    {downloads && (
-      <TopList id="h-indirme" icon={Download} title={pt('Downloads')} range={range} class="lg:col-span-12" rows={downloads.rows.map((r) => ({ label: r.title, n: r.n, href: adm(`/downloads?file=${r.id}&section=stats`) }))}
-        empty={pt('No file has been downloaded in this period.')} note={pt('{n} {n|download|downloads} in this period.', { n: downloads.total.toLocaleString(panelTag()) })} />
+    {general && (
+      <>
+        <section class="grid grid-cols-2 gap-3 lg:col-span-12 lg:grid-cols-4" aria-label={pt('Last {period}', { period })}>
+          {general.kpis.map((k) => <Kpi kpi={k} period={period} />)}
+        </section>
+        <Visits data={general.summary} range={range} class="lg:col-span-8" />
+        <Weekdays values={general.summary.weekdays} class="lg:col-span-4" />
+        <LiveVisitors client:load initial={general.live} className="lg:col-span-12" />
+      </>
     )}
-
-    <!-- Alışkanlıklar ve kitle -->
-    <Activity data={act} class="lg:col-span-7" />
-    <Audience data={aud} ago={ago} class="lg:col-span-5" />
+    {content && (
+      <>
+        <PageTable data={content.pages} range={range} class="lg:col-span-7" />
+        <Movers data={content.change} range={range} class="lg:col-span-5" />
+        <PostPerformance data={content.posts} range={range} ago={ago} class="lg:col-span-12" />
+        {content.downloads && (
+          <TopList id="h-indirme" icon={Download} title={pt('Downloads')} range={range} class="lg:col-span-12" rows={content.downloads.rows.map((r) => ({ label: r.title, n: r.n, href: adm(`/downloads?file=${r.id}&section=stats`) }))}
+            empty={pt('No file has been downloaded in this period.')} note={pt('{n} {n|download|downloads} in this period.', { n: content.downloads.total.toLocaleString(panelTag()) })} />
+        )}
+      </>
+    )}
+    {sources && (
+      <>
+        <TopList id="h-kaynaklar" icon={Globe} title={pt('Referring sites')} range={range} class="lg:col-span-6" rows={sources.referrers.map((r) => ({ ...r, href: `https://${r.label}` }))}
+          empty={pt('Sites that send you visitors appear here.')} note={pt('Only the domain is counted, not the page or the visitor.')} />
+        <TopList id="h-aramalar" icon={Search} title={pt('Searches on the site')} range={range} class="lg:col-span-6" rows={sources.searches.map((r) => ({ label: r.label, n: r.n, flag: r.results === 0 ? pt('no results') : undefined }))}
+          empty={pt('What visitors search for appears here.')} note={pt('A search with no results can be an idea for a post.')} />
+        <LinkClicks rows={sources.links} range={range} limit={10} class="lg:col-span-6" />
+        <TrafficSplit data={sources.split} class="lg:col-span-6" />
+      </>
+    )}
+    {people && (
+      <>
+        <Audience data={people.audience} ago={ago} class="lg:col-span-5" />
+        <Activity data={people.activity} class="lg:col-span-7" />
+      </>
+    )}
   </div>
 </Admin>

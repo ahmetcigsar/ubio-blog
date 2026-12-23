@@ -19,9 +19,9 @@ export const ICON: Record<ModuleKey, LucideIcon> = {
 /** Modülün simgesi: açıkken dolu, kapalıyken soluk, eksiği varken uyarı renginde. */
 export function ModuleIcon({ view, className }: { view: ModuleView; className?: string }) {
   const Icon = ICON[view.key];
-  const tone = { on: 'bg-primary text-primary-foreground', off: 'bg-muted text-muted-foreground', attention: 'border-caution/50 bg-caution/15 text-foreground' }[view.status.state];
+  const tone = { on: 'bg-primary text-primary-foreground', off: 'bg-muted text-muted-foreground', attention: 'ton-caution kutu-ton text-caution' }[view.status.state];
   return (
-    <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl border', tone, className)} aria-hidden="true">
+    <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg border', tone, className)} aria-hidden="true">
       <Icon className="size-5" />
     </span>
   );
@@ -118,7 +118,7 @@ function mergeSettings(current: ModuleSettings, change: ModuleSettings = {}): Mo
   return out;
 }
 
-const INPUT = 'w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 disabled:opacity-60';
+const INPUT = 'w-full rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60 disabled:opacity-60';
 
 /** Tek bir ayar satırı. Anahtar ve seçim değişince, sayı ve metin alandan çıkınca (ya da Enter ile) kaydedilir.
  *  `locale`: dile göre metinde hangi dilin yazıldığı. */
@@ -219,5 +219,5 @@ function ColorInput({ value, disabled, label, onChange }: { value: string; disab
   useEffect(() => {
     if (ref.current) ref.current.value = value || '#888888';
   }, [value]);
-  return <input ref={ref} type="color" defaultValue={value || '#888888'} disabled={disabled} aria-label={label} className={cn('h-10 w-14 cursor-pointer rounded-md border border-input bg-card p-1 sm:h-9', !value && 'opacity-50')} />;
+  return <input ref={ref} type="color" defaultValue={value || '#888888'} disabled={disabled} aria-label={label} className={cn('h-10 w-14 cursor-pointer rounded-md border border-field bg-card p-1 sm:h-9', !value && 'opacity-50')} />;
 }

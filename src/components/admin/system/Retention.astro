@@ -37,7 +37,7 @@ const rows: { key: KeepKey; label: string; hint: string }[] = [
     const res = await fetch('/api/admin/system', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'retention', data: Object.fromEntries(new FormData(form)) }) }).catch(() => null);
     const json = await res?.json().catch(() => ({}));
     out.textContent = res?.ok ? pt('Saved.') : json?.error || pt('Could not be saved.');
-    out.style.color = res?.ok ? 'var(--read)' : 'var(--destructive)';
+    out.style.color = res?.ok ? 'var(--success)' : 'var(--destructive)';
     out.classList.remove('hidden');
     b.disabled = false;
   });

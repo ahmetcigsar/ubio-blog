@@ -19,10 +19,10 @@ export const VIEWS: { key: InboxView; label: string; count?: keyof InboxCounts; 
 ];
 
 export const STATUS: Record<InboxItem['status'], { label: string; tone: string }> = {
-  pending: { get label() { return pt('Awaiting approval'); }, tone: 'var(--watch)' },
-  approved: { get label() { return pt('Published'); }, tone: 'var(--read)' },
+  pending: { get label() { return pt('Awaiting approval'); }, tone: 'var(--caution)' },
+  approved: { get label() { return pt('Published'); }, tone: 'var(--success)' },
   spam: { get label() { return pt('Spam'); }, tone: 'var(--muted-foreground)' },
-  unread: { get label() { return pt('Unread'); }, tone: 'var(--signal)' },
+  unread: { get label() { return pt('Unread'); }, tone: 'var(--info)' },
   read: { get label() { return pt('Read ##status'); }, tone: 'var(--muted-foreground)' },
 };
 

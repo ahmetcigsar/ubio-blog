@@ -64,7 +64,7 @@ export default function MarkdownField({
   };
 
   return (
-    <div id={id} className="rounded-xl border bg-background px-3 pt-2 pb-3 [&_textarea]:min-h-[var(--mf-min)]" style={{ '--mf-min': minHeight } as React.CSSProperties}>
+    <div id={id} className="rounded-lg border bg-background px-3 pt-2 pb-3 [&_textarea]:min-h-[var(--mf-min)]" style={{ '--mf-min': minHeight } as React.CSSProperties}>
       <input ref={hidden} type="hidden" name={name || undefined} value={body} />
       <MarkdownPane
         noTitle

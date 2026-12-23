@@ -68,7 +68,7 @@ const tile = 'rounded-2xl border bg-card p-5 shadow-tile';
         </div>
         {pending > 0 && (
           <p class="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-            <span class="size-2 animate-pulse rounded-full bg-signal"></span>{pt('Posts whose images are still being copied: {pending}', { pending })}
+            <span class="size-2 animate-pulse rounded-full bg-info"></span>{pt('Posts whose images are still being copied: {pending}', { pending })}
           </p>
         )}
       </form>

@@ -154,7 +154,7 @@ export function FileDialog({ row, state, languages, start = 'details', urlOf, ca
 
           {section === 'versions' && (
             <div className="grid gap-4">
-              <ul className="overflow-hidden rounded-xl border">
+              <ul className="overflow-hidden rounded-lg border">
                 {row.versions.map((v) => {
                   const isCurrent = v.id === row.current?.id;
                   return (
@@ -163,8 +163,8 @@ export function FileDialog({ row, state, languages, start = 'details', urlOf, ca
                         <div className="min-w-0 flex-1">
                           <span className="flex items-center gap-2 text-sm font-medium">
                             <span className="truncate">{v.label ? `${v.label} · ${v.fileName}` : v.fileName}</span>
-                            {isCurrent && <span className="shrink-0 rounded-full bg-read/15 px-1.5 text-[0.6875rem] font-semibold">{pt('Current ##version')}</span>}
-                            {v.hidden && !isCurrent && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-[0.6875rem] text-muted-foreground">{pt('Hidden')}</span>}
+                            {isCurrent && <span className="shrink-0 rounded-full bg-success/20 px-1.5 text-2xs font-semibold">{pt('Current ##version')}</span>}
+                            {v.hidden && !isCurrent && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-2xs text-muted-foreground">{pt('Hidden')}</span>}
                           </span>
                           <span className="tnum block text-xs text-muted-foreground">{size(v.size)} · {dayTime(v.createdAt)}</span>
                         </div>
@@ -189,7 +189,7 @@ export function FileDialog({ row, state, languages, start = 'details', urlOf, ca
                   );
                 })}
               </ul>
-              <div className="grid gap-3 rounded-xl border border-dashed p-3">
+              <div className="grid gap-3 rounded-lg border border-dashed p-3">
                 <span className="text-sm font-medium">{pt('Upload a new version')}</span>
                 <span className={hint}>{pt('Every link keeps working and delivers the new file from then on.')}</span>
                 <div className="grid gap-2 sm:grid-cols-[8rem_minmax(0,1fr)]">

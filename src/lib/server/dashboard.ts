@@ -97,6 +97,18 @@ export function kpis(range: number): Kpi[] {
   ];
 }
 
+// --- Yarım kalan taslak ---
+
+/** Son 30 günde üstünde çalışılan en yeni taslak (Özet'te "kaldığın yerden devam et"); başlığı yoksa gösterilmez. */
+export function latestDraft(): { id: number; title: string; updatedAt: Date } | null {
+  const row = db.select({ id: posts.id, updatedAt: posts.updatedAt }).from(posts)
+    .where(and(eq(posts.status, 'draft'), isNull(posts.deletedAt), gte(posts.updatedAt, new Date(Date.now() - 30 * DAY)))).orderBy(desc(posts.updatedAt)).limit(1).get();
+  if (!row) return null;
+  const titles = db.select({ locale: postTranslations.locale, title: postTranslations.title }).from(postTranslations).where(eq(postTranslations.postId, row.id)).all().filter((t) => t.title.trim());
+  const title = (titles.find((t) => t.locale === defaultLocale()) ?? titles[0])?.title;
+  return title ? { ...row, title } : null;
+}
+
 // --- Adres → okunur ad ---
 
 const NAMES: Partial<Record<RouteKey, string>> = { get home() { return pt('Home page'); }, get posts() { return pt('Posts'); }, get about() { return pt('About'); }, get contact() { return pt('Contact'); }, get links() { return pt('Links'); }, get year() { return pt('Year in review'); }, get privacy() { return pt('Privacy'); }, get search() { return pt('Search'); } };

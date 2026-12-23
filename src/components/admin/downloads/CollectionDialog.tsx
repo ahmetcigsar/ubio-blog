@@ -76,7 +76,7 @@ export function CollectionDialog({ row, state, languages, urlOf, call, onClose }
             {state.downloads.length === 0 ? <span className={hint}>{pt('Upload files first, then add them here.')}</span> : (
               <>
                 {members.length > 0 && (
-                  <ul className="overflow-hidden rounded-xl border" aria-label={pt('Files in the collection')}>
+                  <ul className="overflow-hidden rounded-lg border" aria-label={pt('Files in the collection')}>
                     {members.map((f, i) => (
                       <li key={f.id} ref={rowRef(f.id)} className={cn('flex items-center gap-2 border-b bg-card pe-1.5 ps-1 last:border-b-0', dragId === f.id && 'relative z-10 shadow-lg')}>
                         <button type="button" className={HANDLE_CLASS} aria-label={pt('Move “{title}”', { title: f.title })} {...handle(f.id, i)}><GripVertical className="size-4" /></button>
@@ -87,7 +87,7 @@ export function CollectionDialog({ row, state, languages, urlOf, call, onClose }
                   </ul>
                 )}
                 {(others.length > 0 || needle) && (
-                  <div className="mt-1 grid gap-2 rounded-xl border border-dashed p-2">
+                  <div className="mt-1 grid gap-2 rounded-lg border border-dashed p-2">
                     <span className="flex items-center gap-3 px-1">
                       <span className="me-auto text-sm font-medium">{pt('Add files')}</span>
                       {(needle || others.length > 6) && <input className={cn(field, 'max-w-48')} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={pt('Search files')} aria-label={pt('Search files')} />}

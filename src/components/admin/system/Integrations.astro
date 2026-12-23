@@ -43,7 +43,7 @@ const testable = list.some((i) => i.testable && i.ready && i.key !== 'email');
         const Icon = ICON[i.key];
         return (
           <li class="scroll-mt-20" id={`e-${i.key}`} data-entegrasyon={i.key}>
-            <Row title={i.label} hint={i.purpose} value={i.ready ? pt('Ready') : pt('Not set up')} tone={i.ready ? 'var(--read)' : g.key === 'altyapi' ? 'var(--caution)' : undefined}>
+            <Row title={i.label} hint={i.purpose} value={i.ready ? pt('Ready') : pt('Not set up')} tone={i.ready ? 'var(--success)' : g.key === 'altyapi' ? 'var(--caution)' : undefined}>
               <Icon slot="icon" className="size-[1.1rem] shrink-0 text-muted-foreground" />
               {!i.ready && i.needs && <p class="text-muted-foreground">{pt('Missing: {needs}', { needs: i.needs })}</p>}
               {PART[i.key] && <ProviderSettings part={PART[i.key]!} form={providers} move={move} />}
@@ -95,7 +95,7 @@ const testable = list.some((i) => i.testable && i.ready && i.key !== 'email');
       sum.textContent = pt('Has a problem');
     }
     show(li.querySelector('[data-sonuc]'), message, ok);
-    sum.style.color = ok ? 'var(--read)' : 'var(--destructive)';
+    sum.style.color = ok ? 'var(--success)' : 'var(--destructive)';
     if (!ok) li.querySelector('details')!.open = true;
     busy(b, false, pt('Try again'));
     return ok;

@@ -32,7 +32,7 @@ export function SlashMenu({ items, index, at, onPick, onHover }: {
       ref={list}
       role="listbox"
       aria-label={pt('Insert a block')}
-      className="absolute z-50 max-h-72 w-64 overflow-y-auto rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-pop"
+      className="absolute z-50 max-h-72 w-64 overflow-y-auto rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-pop"
       style={below ? { top: at.top + 28, left: at.left } : { top: at.top - 8, left: at.left, transform: 'translateY(-100%)' }}
       onMouseDown={(e) => e.preventDefault()}
     >

@@ -34,7 +34,7 @@ export function Actions({ item, wide, snoozeOpen, onSnoozeOpen, onAct, onReply, 
   ];
 
   // Telefonda simge üstte, yazı altta; geniş ekranda yan yana.
-  const cls = wide ? '' : 'h-14 min-w-0 flex-1 flex-col gap-1 px-1 py-1 text-[0.7rem] leading-tight pointer-coarse:h-14 [&>span]:max-w-full whitespace-normal [&>span]:line-clamp-2 [&>span]:shrink-0';
+  const cls = wide ? '' : 'h-14 min-w-0 flex-1 flex-col gap-1 px-1 py-1 text-2xs leading-tight pointer-coarse:h-14 [&>span]:max-w-full whitespace-normal [&>span]:line-clamp-2 [&>span]:shrink-0';
   const size = wide ? ('sm' as const) : ('default' as const);
   return (
     <>

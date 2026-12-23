@@ -13,13 +13,13 @@ import { cn } from '@/lib/utils';
 
 export type { CollectionView, DownloadState, DownloadView };
 
-export const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+export const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
 export const area = cn(field, 'h-auto min-h-20 py-2 leading-relaxed');
-export const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+export const label = 'text-ui font-medium text-muted-foreground';
 export const hint = 'text-xs text-muted-foreground';
 
 export const VIS: Record<Visibility, { icon: typeof Globe; tone: string; label: () => string; hint: () => string }> = {
-  public: { icon: Globe, tone: 'var(--read)', label: () => pt('Public ##download'), hint: () => pt('Anyone can download it; it is listed on the Downloads page when that page is published.') },
+  public: { icon: Globe, tone: 'var(--success)', label: () => pt('Public ##download'), hint: () => pt('Anyone can download it; it is listed on the Downloads page when that page is published.') },
   unlisted: { icon: Link2, tone: 'var(--signal)', label: () => pt('Hidden link'), hint: () => pt('Not listed anywhere. Only people who have the link, which cannot be guessed, can download it.') },
   password: { icon: Lock, tone: 'var(--listen)', label: () => pt('Password ##download'), hint: () => pt('The link opens a page that asks for the password first.') },
   closed: { icon: EyeOff, tone: 'var(--muted-foreground)', label: () => pt('Closed ##download'), hint: () => pt('Nobody can download it; it stays in the panel.') },
@@ -66,16 +66,18 @@ export function StatusBadge({ visibility, state }: { visibility: Visibility; sta
   const v = VIS[visibility];
   const Icon = v.icon;
   const over = visibility !== 'closed' && state && state !== 'open';
+  const text = over ? (state === 'expired' ? pt('Expired') : pt('Limit reached')) : v.label();
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium" style={{ background: `color-mix(in srgb, ${over ? 'var(--destructive)' : v.tone} 14%, transparent)`, color: over ? 'var(--destructive)' : 'var(--foreground)' }}>
-      <Icon className="size-3" style={{ color: over ? undefined : v.tone }} />
-      {over ? (state === 'expired' ? pt('Expired') : pt('Limit reached')) : v.label()}
+    <span title={text} className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium max-sm:size-7 max-sm:justify-center max-sm:p-0" style={{ background: `color-mix(in srgb, ${over ? 'var(--destructive)' : v.tone} 14%, transparent)`, color: over ? 'var(--destructive)' : 'var(--foreground)' }}>
+      <Icon className="size-3 max-sm:size-3.5" style={{ color: over ? undefined : v.tone }} />
+      {/* Telefonda ada yer kalsın: yalnızca simge görünür, adı ekran okuyucuda ve ipucundadır. */}
+      <span className="max-sm:sr-only">{text}</span>
     </span>
   );
 }
 
 export function Ext({ name }: { name: string }) {
-  return <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-[0.625rem] font-bold uppercase tracking-wide text-foreground" aria-hidden="true">{extensionOf(name) || '·'}</span>;
+  return <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-2xs font-bold uppercase tracking-wide text-foreground" aria-hidden="true">{extensionOf(name) || '·'}</span>;
 }
 
 /** Son 30 günün indirmeleri: küçük çubuklar. */
@@ -101,7 +103,7 @@ export function CopyButton({ url, small = false }: { url: string; small?: boolea
   };
   return (
     <Button type="button" variant={small ? 'ghost' : 'outline'} size={small ? 'icon' : 'sm'} className={small ? 'size-10 sm:size-8' : undefined} onClick={copy} aria-label={pt('Copy link')} title={pt('Copy link')}>
-      {done ? <Check className="text-read" /> : <Copy />}{!small && (done ? pt('Copied') : pt('Copy link'))}
+      {done ? <Check className="text-success" /> : <Copy />}{!small && (done ? pt('Copied') : pt('Copy link'))}
     </Button>
   );
 }
@@ -134,7 +136,7 @@ function Qr({ url }: { url: string }) {
   const fits = useMemo(() => new TextEncoder().encode(url).length <= 213, [url]);
   if (!fits) return null;
   return open ? (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border p-3"><QrButtons url={url} name={`qr-${url.split('/').pop()}`} preview /></div>
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border p-3"><QrButtons url={url} name={`qr-${url.split('/').pop()}`} preview /></div>
   ) : (
     <div><Button type="button" size="sm" variant="ghost" onClick={() => setOpen(true)}><QrCode />{pt('Show QR code')}</Button></div>
   );
@@ -151,7 +153,7 @@ export function Ask({ question, onClose }: { question: Question | null; onClose:
           <AlertDialogDescription>{question?.text}</AlertDialogDescription>
         </AlertDialogHeader>
         {Boolean(question?.uses?.length) && (
-          <div className="grid gap-1.5 rounded-xl border px-3 py-2.5 text-sm">
+          <div className="grid gap-1.5 rounded-lg border px-3 py-2.5 text-sm">
             <span className="font-medium">{pt('Linked from')}</span>
             <UseList uses={question!.uses!} />
           </div>
@@ -190,7 +192,7 @@ export function Access({ visibility, saved, hasPassword, password, url, uses = [
         <span className={hint}>{VIS[visibility].hint()}</span>
       </div>
       {visibility === 'closed' && saved && saved !== 'closed' && uses.length > 0 && (
-        <div className="grid gap-1.5 rounded-xl border border-[color:var(--caution)]/40 bg-[color:var(--caution)]/10 px-3 py-2.5 text-sm" role="note">
+        <div className="grid gap-1.5 rounded-lg border ton-caution kutu-ton px-3 py-2.5 text-sm" role="note">
           <span>{pt('Links in these places stop working while it is closed:')}</span>
           <UseList uses={uses} />
         </div>

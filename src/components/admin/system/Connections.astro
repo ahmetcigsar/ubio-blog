@@ -23,7 +23,7 @@ const when = (d: Date | string) => new Intl.DateTimeFormat(panelTag(), { day: 'n
 ---
 <div class="grid gap-10" data-baglantilar>
   <!-- Bir kez gösterilen anahtar. -->
-  <div class="grid gap-2 rounded-2xl border bg-card p-4 text-[0.8125rem] shadow-tile" data-yeni hidden style="border-color: color-mix(in srgb, var(--read) 45%, transparent)">
+  <div class="grid gap-2 rounded-2xl border bg-card p-4 text-ui shadow-tile" data-yeni hidden style="border-color: color-mix(in srgb, var(--success) 45%, transparent)">
     <p class="text-sm font-medium" data-yeni-baslik></p>
     <p class="text-muted-foreground">{pt('Copy it now; it is not shown again.')}</p>
     <div class="field"><div class="flex items-center gap-2"><input readonly class="adres min-w-0 flex-1 font-mono" data-yeni-deger aria-label={pt('New key')} /><button type="button" class="btn ghost small" data-yeni-kopyala>{pt('Copy')}</button></div></div>
@@ -50,7 +50,7 @@ const when = (d: Date | string) => new Intl.DateTimeFormat(panelTag(), { day: 'n
       <form class="grid gap-3" data-form="webhook-add">
         <div class="field"><label for="wh-url">{pt('Address')}</label><input id="wh-url" name="url" type="url" class="adres" required placeholder="https://example.com/hook" autocomplete="off" /></div>
         <fieldset class="grid gap-2">
-          <legend class="mb-1 text-[0.8125rem] font-medium text-muted-foreground">{pt('When to send')}</legend>
+          <legend class="mb-1 text-ui font-medium text-muted-foreground">{pt('When to send')}</legend>
           {WEBHOOK_EVENTS.map((e) => <label class="check"><input type="checkbox" name="events" value={e.key} checked={e.key === 'post.published'} /> {e.label}</label>)}
         </fieldset>
         <p class="text-muted-foreground">{pt('A JSON message is sent to the address. It contains the comment text or the subscriber’s email address, so only use a service you trust. An address that does not answer is tried again for about nine hours.')}</p>
@@ -83,7 +83,7 @@ const when = (d: Date | string) => new Intl.DateTimeFormat(panelTag(), { day: 'n
       <form class="grid gap-3" data-form="key-add">
         <div class="field"><label for="ak-ad">{pt('Name ##api key')}</label><input id="ak-ad" name="name" required maxlength="60" placeholder={pt('Phone shortcut')} autocomplete="off" /></div>
         <fieldset class="grid gap-2">
-          <legend class="mb-1 text-[0.8125rem] font-medium text-muted-foreground">{pt('What it can add')}</legend>
+          <legend class="mb-1 text-ui font-medium text-muted-foreground">{pt('What it can add')}</legend>
           <div class="flex flex-wrap gap-x-5 gap-y-2">{API_SCOPES.map((x) => <label class="check"><input type="checkbox" name="scopes" value={x} checked /> {SCOPE[x]}</label>)}</div>
         </fieldset>
         <div class="field">

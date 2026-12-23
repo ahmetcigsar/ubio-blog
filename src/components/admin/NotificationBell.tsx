@@ -4,7 +4,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import type { AdminAlert } from '@/lib/server/alerts';
 import { cn } from '@/lib/utils';
 
-const DOT: Record<AdminAlert['tone'], string> = { destructive: 'bg-destructive', caution: 'bg-caution', info: 'bg-signal' };
+const DOT: Record<AdminAlert['tone'], string> = { destructive: 'bg-destructive', caution: 'bg-caution', info: 'bg-info' };
 
 /** Üst çubuktaki bildirimler: bekleyen işler ve sorunlar; her satır ilgili sayfaya gider. Sayı rozeti satır sayısıdır,
  *  hemen bakılması gereken bir sorun varsa kırmızıdır. Bildirimler durumdan hesaplanır: ilgili iş yapılınca kendiliğinden kalkar. */
@@ -15,10 +15,10 @@ export default function NotificationBell({ alerts }: { alerts: AdminAlert[] }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button type="button" aria-label={label} title={label}
-          className="relative grid size-10 place-items-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 lg:size-9 data-[state=open]:bg-accent data-[state=open]:text-foreground">
+          className="relative grid size-10 place-items-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60 lg:size-9 data-[state=open]:bg-accent data-[state=open]:text-foreground">
           <Bell className="size-[1.1rem]" />
           {alerts.length > 0 && (
-            <span className={cn('tnum absolute top-0.5 end-0.5 grid min-w-[1.1rem] place-items-center rounded-full px-1 text-[0.65rem] font-bold leading-[1.1rem] text-white ring-2 ring-background lg:-top-0.5 lg:-end-0.5', urgent ? 'bg-destructive' : 'bg-signal dark:text-black')} aria-hidden="true">
+            <span className={cn('tnum absolute top-0.5 end-0.5 grid min-w-[1.1rem] place-items-center rounded-full px-1 text-2xs font-bold leading-[1.1rem] text-white ring-2 ring-background lg:-top-0.5 lg:-end-0.5', urgent ? 'bg-destructive' : 'bg-info dark:text-black')} aria-hidden="true">
               {alerts.length}
             </span>
           )}
@@ -29,7 +29,7 @@ export default function NotificationBell({ alerts }: { alerts: AdminAlert[] }) {
         <DropdownMenuSeparator />
         {alerts.length === 0 ? (
           <p className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
-            <CheckCircle2 className="size-4 text-read" aria-hidden="true" />{pt('Nothing needs your attention.')}
+            <CheckCircle2 className="size-4 text-success" aria-hidden="true" />{pt('Nothing needs your attention.')}
           </p>
         ) : (
           alerts.map((a) => (

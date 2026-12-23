@@ -19,6 +19,16 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ### Changed
 
+- **The panel has new light and dark colours.** In the dark theme the page, cards and menus are three clearly different shades; in the light theme small coloured text is darker and easier to read. Text fields and switches that are off have an edge you can see. Colours now mean one thing: green is good, orange needs attention, red is an error or deletes something, light blue is information. The greeting on the Overview page is smaller, so the numbers come sooner.
+- **The panel is easier to use on a phone.** Every button is at least 40 pixels tall, pages no longer scroll sideways, and the page title moves to the top bar as you scroll. Filters open in a sheet from the bottom, swipe a row to publish, feature or delete, and press and hold to select.
+- **Lists share one layout.** Posts, Pages, Media, Downloads, Inbox and Subscribers have the same search box, filters and status tabs in the same place, and long lists are drawn as you scroll.
+- **Pages with sections share one layout.** Site, Appearance, SEO, System and Newsletter show tabs or a side menu on a wide screen and a list of sections on a phone.
+- **Overview starts with what is waiting:** the draft you were last working on and the items that need an answer come before the numbers. When nobody is on the site, that card is a single line.
+- **Statistics is split into General, Content, Sources and Audience.**
+- **The post and page editors fit a phone.** The formatting toolbar sits right above the keyboard while you type, languages, preview and settings share one row, and settings open from the bottom over the text.
+- **⌘K starts with the pages you opened last** and the things you can add, instead of repeating the menu.
+- **SEO → Bulk editing shows cards on a phone** instead of a wide table.
+- **Small touches:** pages change with a short transition, content that is loading shows its outline, and empty pages say what to do next.
 - **Appearance is a page of its own** in the panel menu, with three tabs: **Theme** (formerly Site → Appearance), **Typefaces** and **Sign-in page**. The old addresses lead to the new page.
 - **Appearance → Typefaces is easier to use.** A search box over 163 families (there were 45), with every name in its own letters and filters by kind, handwriting included; twelve ready-made pairings; a live preview with the site's own styles that stays in view; and simple steps for size and weight. Exact values are under Details.
 - **Subheadings and the site name now follow the heading typeface,** and the menu and small text follow the body, unless you choose otherwise. Sites with saved typefaces keep their look.
@@ -28,6 +38,7 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ### Fixed
 
+- **Appearance → Typefaces** no longer leaves a long empty space under the page.
 - **A closed site no longer shows some of its pages.** With a site password or in maintenance mode, a page whose address began with `saglik`, `icon-` or `favicon.` opened without the password, and some missing addresses listed the latest post titles.
 - **A malformed link to your own site** (such as `https://example.com/a%`) alone on a line no longer breaks the post and the RSS feed.
 - **Malformed requests** to forms, downloads and the webmention address get an ordinary answer instead of a server error, so they no longer fill the error list.

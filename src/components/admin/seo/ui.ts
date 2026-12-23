@@ -6,7 +6,7 @@ import { CircleAlert, CircleCheck, CircleX } from 'lucide-react';
 export const card = 'rounded-2xl border bg-card p-5 shadow-tile sm:p-6';
 export const panel = 'overflow-hidden rounded-2xl border bg-card shadow-tile';
 export const grid = 'grid gap-5 lg:grid-cols-2';
-export const TONE = { good: 'var(--read)', ok: 'var(--caution)', bad: 'var(--destructive)' } as const;
+export const TONE = { good: 'var(--success)', ok: 'var(--caution)', bad: 'var(--destructive)' } as const;
 export const ICON = { good: CircleCheck, ok: CircleAlert, bad: CircleX } as const;
 
 export const when = (d: Date | null) => (d ? new Intl.DateTimeFormat(panelTag(), { dateStyle: 'medium', timeStyle: 'short', timeZone: timeZone() }).format(d) : '—');
@@ -19,7 +19,7 @@ export function delta(cur: number, prev: number, lowerBetter = false) {
   if (!prev) return null;
   const d = (cur - prev) / prev;
   const good = lowerBetter ? d < 0 : d > 0;
-  return { text: `${d > 0 ? '+' : ''}${Math.round(d * 100)}%`, tone: Math.abs(d) < 0.005 ? 'var(--muted-foreground)' : good ? 'var(--read)' : 'var(--destructive)' };
+  return { text: `${d > 0 ? '+' : ''}${Math.round(d * 100)}%`, tone: Math.abs(d) < 0.005 ? 'var(--muted-foreground)' : good ? 'var(--success)' : 'var(--destructive)' };
 }
 
 /** Küçük çizgi grafik için SVG noktaları (0–1 arası değerler; `invert`: sıra gibi küçüğü üstte). */

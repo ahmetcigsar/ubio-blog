@@ -4,12 +4,12 @@ import { Rich } from '@/components/admin/Rich';
 import { api } from '@/components/admin/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckSquare, ChevronDown, Download, FilePlus2, FileText, HardDrive, ImageOff, Link2, Loader2, Search, SquareX, Tag, Trash2, Undo2, Upload, WandSparkles, X } from 'lucide-react';
+import { CheckSquare, ChevronDown, Download, FilePlus2, FileText, HardDrive, ImageOff, Link2, Loader2, SquareX, Tag, Trash2, Undo2, Upload, WandSparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { EmptyState, FilterTabs, GridSkeleton, ListBar } from '@/components/admin/ListBar';
 import { BulkAction, BulkBar, BulkExtra } from '@/components/admin/BulkBar';
 import { Button } from '@/components/admin/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/admin/ui/popover';
-import { Segmented } from '@/components/admin/ui/segmented';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
 import {
@@ -34,7 +34,7 @@ import { PostPicker } from './PostPicker';
 import { StorageDialog } from './StorageDialog';
 import { TagsDialog } from './TagsDialog';
 import { control, count, size, Thumb } from './shared';
-import { isPicture, MEDIA_ACCEPT, type Asset, type Filter, type Filters, type Page, type Sort, type Trashed } from './types';
+import { NO_FILTERS, isPicture, MEDIA_ACCEPT, type Asset, type Filter, type Filters, type Page, type Sort, type Trashed } from './types';
 import { UploadTray, useUploads, type Job } from './uploads';
 import { uploadFromUrl } from './upload';
 import { saveLook, type Look } from './view';
@@ -113,7 +113,7 @@ export default function AssetLibrary({ initial, view: initialView, query: initia
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [docked, setDocked] = useState<boolean | null>(null);
   useEffect(() => {
-    setSlot(document.getElementById('medya-islemler'));
+    setSlot(document.getElementById('sayfa-islemleri'));
     const wide = window.matchMedia(DOCK);
     const update = () => setDocked(wide.matches);
     update();
@@ -432,29 +432,23 @@ export default function AssetLibrary({ initial, view: initialView, query: initia
         }}
       />
 
-      <div className="mb-3 flex items-center gap-2">
-        <label className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input ref={searchRef} type="search" value={query} onChange={(e) => setQuery(e.target.value)} disabled={view === 'trash'} placeholder={pt('Search images')} aria-label={pt('Search images')} className={cn(control, 'w-full ps-9 pointer-coarse:h-10')} />
-        </label>
-        <FilterMenu value={filters} page={page} disabled={view === 'trash'} onChange={setFilters} onTags={() => setDialog('tags')} />
-        <ViewMenu look={look} sort={sort} disabled={view === 'trash'} onLook={(l) => (saveLook(l), setLook(l))} onSort={setSort} />
-        <Button variant="outline" disabled={view === 'trash'} aria-pressed={selecting} aria-label={selecting ? pt('Finish selecting') : pt('Select')} onClick={() => (selecting ? stopSelecting() : setSelecting(true))} className={cn('font-normal', selecting && 'border-primary text-primary')}><CheckSquare /><span className="hidden sm:inline">{selecting ? pt('Finish selecting') : pt('Select')}</span></Button>
-      </div>
-      <div className="mb-4">
-        <Segmented
-          value={view}
-          options={views.map((v) => ({ value: v, label: <>{LABELS[v]}<span className="tnum text-muted-foreground">{count(countOf(v))}</span></> }))}
-          onChange={setView}
-          label={pt('Images')}
-        />
-      </div>
+      <ListBar
+        search={{ value: query, onChange: setQuery, label: pt('Search images'), inputRef: searchRef, disabled: view === 'trash' }}
+        tools={(
+          <>
+            <FilterMenu value={filters} page={page} disabled={view === 'trash'} onChange={setFilters} onTags={() => setDialog('tags')} />
+            <ViewMenu look={look} sort={sort} disabled={view === 'trash'} onLook={(l) => (saveLook(l), setLook(l))} onSort={setSort} />
+            <Button variant="outline" disabled={view === 'trash'} aria-pressed={selecting} aria-label={selecting ? pt('Finish selecting') : pt('Select')} onClick={() => (selecting ? stopSelecting() : setSelecting(true))} className={cn('px-3 font-normal pointer-coarse:h-11', selecting && 'border-primary text-primary')}><CheckSquare /><span className="hidden sm:inline">{selecting ? pt('Finish selecting') : pt('Select')}</span></Button>
+          </>
+        )}
+        tabs={<FilterTabs label={pt('Images')} value={view} onChange={setView} tabs={views.map((v) => ({ key: v, label: LABELS[v], count: countOf(v) }))} />}
+      />
 
       {view !== 'trash' && <FilterChips value={filters} onChange={setFilters} />}
       {uploads.jobs.length > 0 && <UploadTray jobs={uploads.jobs} left={uploads.left} knownTags={page.tags.map((t) => t.tag)} onRetry={uploads.retry} onClose={uploads.clear} onUpdated={updated} onOpen={setOpen} />}
 
       {view === 'unused' && orphans > 0 && !narrowed && (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm shadow-tile">
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3 text-sm shadow-tile">
           <ImageOff className="size-4 shrink-0 text-muted-foreground" />
           <p className="min-w-0 flex-1">
             <Rich text={pt('<0>{v1}</0> {v1|image has|images have} not been used in any post or page for more than a day and {v1|takes|take} up storage.', { v1: orphans.toLocaleString(panelTag()) })} tags={[<b className="tnum font-medium" />]} />
@@ -471,18 +465,18 @@ export default function AssetLibrary({ initial, view: initialView, query: initia
       ) : (
         <div className={cn(side && 'grid grid-cols-[minmax(0,1fr)_22rem] gap-6')}>
           <div className="min-w-0">
-            <p className="tnum mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-muted-foreground" aria-live="polite">
+            <p className="tnum mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-ui text-muted-foreground" aria-live="polite">
               <span>{pt('{v1} {v1|file|files}', { v1: count(page.total) })}</span>
               {page.bytes > 0 && <span>· {pt('{size} in storage', { size: size(page.bytes) })}{page.pending > 0 && ` ${pt('({n} still being measured)', { n: page.pending })}`}</span>}
               {loading && <Loader2 className="size-3.5 animate-spin" />}
-              <button type="button" onClick={() => setDialog('storage')} className="ms-auto flex items-center gap-1 underline-offset-4 hover:text-foreground hover:underline"><HardDrive className="size-3.5" />{pt('Storage')}</button>
+              <button type="button" onClick={() => setDialog('storage')} className="dokun ms-auto flex items-center gap-1 underline-offset-4 hover:text-foreground hover:underline"><HardDrive className="size-3.5" />{pt('Storage')}</button>
             </p>
             {items.length === 0 ? (
-              <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
-                <ImageOff className="size-6 text-muted-foreground" />
-                <p className="mt-3 font-medium">{narrowed ? pt('No images match this search.') : EMPTY[view]}</p>
-                {!narrowed && view === 'all' && <p className="mt-1 text-sm text-muted-foreground">{pt('Drag files here, paste from the clipboard or use the Upload button.')}</p>}
-              </div>
+              loading ? <GridSkeleton /> : (
+                <EmptyState icon={<ImageOff />} title={narrowed ? pt('No images match this search.') : EMPTY[view]} text={!narrowed && view === 'all' ? pt('Drag files here, paste from the clipboard or use the Upload button.') : undefined}>
+                  {narrowed && <Button variant="outline" onClick={() => (setQuery(''), setFilters(NO_FILTERS))}>{pt('Clear filter')}</Button>}
+                </EmptyState>
+              )
             ) : (
               <AssetGrid
                 items={items}
@@ -542,7 +536,7 @@ export default function AssetLibrary({ initial, view: initialView, query: initia
       )}
 
       {dragging && (
-        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/80 backdrop-blur-sm">
+        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/90 backdrop-blur-sm">
           <div className="grid place-items-center gap-2 rounded-2xl border-2 border-dashed border-primary px-12 py-10 text-center">
             <Upload className="size-6 text-primary" />
             <p className="font-medium">{pt('Drop to upload')}</p>
@@ -736,7 +730,7 @@ function MediaBulk({ items, selected, ai, languages, knownTags, deleting, side, 
                   <span className="text-xs text-muted-foreground">{pt('Remove from the selected files')}</span>
                   <ul className="flex flex-wrap gap-1.5">
                     {tags.map((t) => (
-                      <li key={t}><button type="button" disabled={tagging} onClick={() => void changeTag({ removeTag: t })} aria-label={pt('Remove the tag {tag}', { tag: t })} className="flex items-center gap-1 rounded-full border bg-muted px-2.5 py-1 text-xs outline-none hover:border-destructive hover:text-destructive focus-visible:ring-[3px] focus-visible:ring-ring/40 pointer-coarse:min-h-11 pointer-coarse:px-3.5 pointer-coarse:text-sm">{t}<X className="size-3" /></button></li>
+                      <li key={t}><button type="button" disabled={tagging} onClick={() => void changeTag({ removeTag: t })} aria-label={pt('Remove the tag {tag}', { tag: t })} className="flex items-center gap-1 rounded-full border bg-muted px-2.5 py-1 text-xs outline-none hover:border-destructive hover:text-destructive focus-visible:ring-[3px] focus-visible:ring-ring/60 pointer-coarse:min-h-11 pointer-coarse:px-3.5 pointer-coarse:text-sm">{t}<X className="size-3" /></button></li>
                     ))}
                   </ul>
                 </div>
@@ -772,19 +766,13 @@ function MediaBulk({ items, selected, ai, languages, knownTags, deleting, side, 
 
 /** Çöp kutusu: silinen görseller 45 gün burada bekler; geri alınır ya da kalıcı silinir. */
 function TrashList({ items, loading, working, onRestore, onPurge }: { items: Trashed[] | null; loading: boolean; working: boolean; onRestore: (ids: string[]) => void; onPurge: (ids: string[] | 'all') => void }) {
-  if (!items) return <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground">{loading && <Loader2 className="size-4 animate-spin" />}</p>;
+  if (!items) return loading ? <GridSkeleton /> : null;
   if (!items.length) {
-    return (
-      <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-16 text-center">
-        <Trash2 className="size-6 text-muted-foreground" />
-        <p className="mt-3 font-medium">{EMPTY.trash}</p>
-        <p className="mt-1 text-sm text-muted-foreground">{pt('Deleted images wait here for 45 days before they are removed for good.')}</p>
-      </div>
-    );
+    return <EmptyState icon={<Trash2 />} title={EMPTY.trash} text={pt('Deleted images wait here for 45 days before they are removed for good.')} />;
   }
   return (
     <div className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-3 text-[0.8125rem] text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-3 text-ui text-muted-foreground">
         <p className="min-w-0 flex-1">{pt('Deleted images wait here for 45 days before they are removed for good.')}</p>
         <Button variant="outline" size="sm" disabled={working} onClick={() => onRestore(items.map((i) => i.id))}><Undo2 />{pt('Restore all')}</Button>
         <Button variant="outline" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={working} onClick={() => onPurge('all')}><Trash2 />{pt('Empty the trash')}</Button>
@@ -792,7 +780,7 @@ function TrashList({ items, loading, working, onRestore, onPurge }: { items: Tra
       <ul className="grid gap-2">
         {items.map((t) => {
                   return (
-            <li key={t.id} className="flex items-center gap-3 rounded-xl border bg-card p-2 shadow-tile">
+            <li key={t.id} className="flex items-center gap-3 rounded-lg border bg-card p-2 shadow-tile">
               <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground">
                 <Thumb asset={{ kind: t.kind, thumb: isPicture(t) ? `/api/admin/images?trashed=${t.id}` : '' }} className="size-full" />
               </span>

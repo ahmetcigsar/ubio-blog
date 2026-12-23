@@ -19,7 +19,7 @@ const suggestion = new Map(notFoundRows.slice(0, 100).map((r) => [r.path, sugges
 ---
 <form method="post" class={`${card} grid gap-4`}>
   <input type="hidden" name="intent" value="404-ayar" />
-  <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="monitor404" checked={c.monitor404} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('404 monitor<0>Records addresses that were not found, how often they were requested and where visitors came from (2000 addresses at most). Requests from your signed-in session and from scripts such as curl and python are not counted; search engine bots are.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
+  <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="monitor404" checked={c.monitor404} class="mt-0.5 size-4" /><span class="grid"><Rich text={pt('404 monitor<0>Records addresses that were not found, how often they were requested and where visitors came from (2000 addresses at most). Requests from your signed-in session and from scripts such as curl and python are not counted; search engine bots are.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
   <label class="field">
     <span>{pt('Ignored addresses')}</span>
     <textarea name="ignore404" rows="5" class="input font-mono text-xs" spellcheck="false">{c.ignore404}</textarea>

@@ -5,11 +5,15 @@ import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { toast } from 'sonner';
 import {
-  CalendarClock, Download, ExternalLink, FolderInput, FolderOpen, GripVertical, Info, KeyRound, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2, TriangleAlert, Upload, X,
+  CalendarClock, Download, ExternalLink, FolderInput, FolderOpen, GripVertical, Info, KeyRound, MoreHorizontal, Pencil, Plus, RotateCcw, SquareCheck, Trash2, TriangleAlert, Upload, X,
 } from 'lucide-react';
 import type { Visibility } from '@/lib/downloads';
 import type { AdminLanguage } from '@/components/admin/LocaleTabs';
 import { HANDLE_CLASS, useDragSort } from '@/components/admin/useDragSort';
+import { BulkAction, BulkBar } from '@/components/admin/BulkBar';
+import { EmptyState, FilterField, filterSelect, FilterTabs, ListBar } from '@/components/admin/ListBar';
+import { SwipeRow } from '@/components/admin/SwipeRow';
+import { PageActions } from '@/components/admin/PageActions';
 import { Button } from '@/components/admin/ui/button';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { Progress } from '@/components/admin/ui/progress';
@@ -194,19 +198,32 @@ export default function DownloadManager({ initial, languages, base, origin, list
     { n: size(state.storage), text: pt('storage used'), tone: 'var(--listen)' },
   ];
 
+  const sortChoice = (
+    <select className={filterSelect} value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={pt('Sort by')}>
+      <option value="own">{pt('Your own order')}</option>
+      <option value="name">{pt('Name')}</option>
+      <option value="date">{pt('Newest first')}</option>
+      <option value="size">{pt('Largest first')}</option>
+      <option value="downloads">{pt('Most downloaded')}</option>
+    </select>
+  );
+
   return (
-    <div className="grid gap-5">
-      <div className="grid grid-cols-3 gap-3">
+    <div className="grid gap-5 pb-20">
+      {/* Yükleme başlıktaki düğmeden her sekmede yapılabilir; geniş ekranda dosyalar kutuya da bırakılabilir. */}
+      <PageActions><Button onClick={() => picker.current?.click()}><Upload />{pt('Upload')}</Button></PageActions>
+      {/* Telefonda dosya listesi yukarıda başlar: yükleme kutusu ve sınır notu sona iner (disk doluysa not yerinde kalır). */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {stats.map((s) => (
-          <div key={s.text} className="rounded-2xl border bg-card p-4 shadow-tile" style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${s.tone} 13%, var(--card)), var(--card) 70%)` }}>
-            <span className="tnum block text-2xl font-bold tracking-tight sm:text-3xl">{s.n}</span>
-            <span className="block text-xs text-muted-foreground sm:text-sm">{s.text}</span>
+          <div key={s.text} className="rounded-2xl border bg-card px-3 py-2 shadow-tile sm:p-4" style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${s.tone} 13%, var(--card)), var(--card) 70%)` }}>
+            <span className="tnum block text-xl font-bold tracking-tight sm:text-3xl">{s.n}</span>
+            <span className="block truncate text-xs text-muted-foreground sm:text-sm" title={s.text}>{s.text}</span>
           </div>
         ))}
       </div>
 
-      <p className={cn('flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm', cloudflare || lowDisk ? 'border-[color:var(--caution)]/40 bg-[color:var(--caution)]/10' : 'bg-card text-muted-foreground')} role="note">
-        {cloudflare || lowDisk ? <TriangleAlert className="mt-0.5 size-4 shrink-0 text-[color:var(--caution)]" /> : <Info className="mt-0.5 size-4 shrink-0" />}
+      <p className={cn('flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm', cloudflare || lowDisk ? 'ton-caution kutu-ton' : 'bg-card text-muted-foreground', !lowDisk && 'max-sm:order-last')} role="note">
+        {cloudflare || lowDisk ? <TriangleAlert className="mt-0.5 size-4 shrink-0 text-caution" /> : <Info className="mt-0.5 size-4 shrink-0" />}
         <span>
           {cloudflare
             ? pt('This site runs on Cloudflare, which accepts at most {limit} in one upload. A larger file cannot be uploaded here.', { limit: size(state.limit) })
@@ -220,10 +237,10 @@ export default function DownloadManager({ initial, languages, base, origin, list
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
         onDrop={drop}
-        className={cn('grid place-items-center gap-2 rounded-2xl border-2 border-dashed px-6 py-8 text-center transition-colors', over ? 'border-ring bg-accent' : 'border-border')}
+        className={cn('grid place-items-center gap-2 rounded-2xl border-2 border-dashed px-4 py-5 text-center transition-colors sm:px-6 sm:py-8', !uploads.list.length && 'max-sm:order-last', over ? 'border-ring bg-accent' : 'border-border')}
       >
-        <Upload className="size-6 text-muted-foreground" />
-        <p className="font-medium">{pt('Drop files here to upload')}</p>
+        <Upload className="size-6 text-muted-foreground max-sm:hidden" />
+        <p className="font-medium max-sm:hidden">{pt('Drop files here to upload')}</p>
         <div className="flex flex-wrap items-end justify-center gap-3 text-start">
           <label className="grid gap-1">
             <span className={label}>{pt('Who can download')}</span>
@@ -265,56 +282,56 @@ export default function DownloadManager({ initial, languages, base, origin, list
       <div className="flex flex-wrap items-center gap-2">
         <Segmented label={pt('View')} value={tab} onChange={setTab} options={[{ value: 'files', label: pt('Files') }, { value: 'collections', label: <>{pt('Collections')}{state.collections.length > 0 && <span className="tnum text-muted-foreground">{state.collections.length}</span>}</> }, ...(state.trash.length || tab === 'trash' ? [{ value: 'trash' as const, label: <>{pt('Trash')}<span className="tnum text-muted-foreground">{state.trash.length}</span></> }] : [])]} />
         <span className="me-auto" />
-        {!listing && <a className="text-xs text-muted-foreground underline underline-offset-2" href={listingHref}>{pt('The Downloads page is not published')}</a>}
-        {listing && <a className="inline-flex items-center gap-1 text-xs text-muted-foreground underline underline-offset-2" href={base} target="_blank" rel="noopener"><ExternalLink className="size-3.5" />{pt('Downloads page')}</a>}
+        {!listing && <a className="dokun text-xs text-muted-foreground underline underline-offset-2" href={listingHref}>{pt('The Downloads page is not published')}</a>}
+        {listing && <a className="dokun inline-flex items-center gap-1 text-xs text-muted-foreground underline underline-offset-2" href={base} target="_blank" rel="noopener"><ExternalLink className="size-3.5" />{pt('Downloads page')}</a>}
       </div>
 
       {tab === 'files' && (
         <div className="grid gap-3">
           {state.downloads.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Segmented label={pt('Filter by access')} value={filter} onChange={setFilter} options={[{ value: 'all', label: pt('All') }, ...visOptions(), ...(attentionCount || filter === 'attention' ? [{ value: 'attention' as const, label: <>{pt('Closing soon')}<span className="tnum text-muted-foreground">{attentionCount}</span></> }] : [])]} />
-              <select className={cn(field, 'w-auto max-sm:flex-1 sm:ms-auto')} value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={pt('Sort by')}>
-                <option value="own">{pt('Your own order')}</option>
-                <option value="name">{pt('Name')}</option>
-                <option value="date">{pt('Newest first')}</option>
-                <option value="size">{pt('Largest first')}</option>
-                <option value="downloads">{pt('Most downloaded')}</option>
-              </select>
-              <input className={cn(field, 'sm:max-w-56')} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={pt('Search files')} aria-label={pt('Search files')} />
-            </div>
+            <ListBar
+              className="mb-0 sm:mb-0"
+              search={{ value: q, onChange: setQ, label: pt('Search files') }}
+              active={sort === 'own' ? 0 : 1}
+              onClear={() => setSort('own')}
+              inline={sortChoice}
+              sheet={<FilterField label={pt('Sort by')}>{sortChoice}</FilterField>}
+              tabs={<FilterTabs label={pt('Filter by access')} value={filter} onChange={setFilter} tabs={[{ key: 'all', label: pt('All') }, ...visOptions().map((o) => ({ key: o.value, label: o.label })), ...(attentionCount || filter === 'attention' ? [{ key: 'attention' as const, label: pt('Closing soon'), count: attentionCount, alert: true }] : [])]} />}
+            />
           )}
           {chosen.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-accent px-3 py-2 text-sm">
-              <span className="me-auto font-medium">{pt('{n} selected', { n: chosen.length })}</span>
+            <BulkBar count={chosen.length} onClear={() => setSelected(new Set())}>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild><Button size="sm" variant="outline"><KeyRound />{pt('Change access')}</Button></DropdownMenuTrigger>
-                <DropdownMenuContent align="end">{VIS_KEYS.map((v) => <DropdownMenuItem key={v} onSelect={() => void bulk(v)}>{VIS[v].label()}</DropdownMenuItem>)}</DropdownMenuContent>
+                <DropdownMenuTrigger asChild><BulkAction main icon={<KeyRound />} label={pt('Change access')} /></DropdownMenuTrigger>
+                <DropdownMenuContent side="top" sideOffset={10} collisionPadding={12}>{VIS_KEYS.map((v) => <DropdownMenuItem key={v} onSelect={() => void bulk(v)}>{VIS[v].label()}</DropdownMenuItem>)}</DropdownMenuContent>
               </DropdownMenu>
               {state.collections.length > 0 && (
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild><Button size="sm" variant="outline"><FolderInput />{pt('Collection')}</Button></DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
+                  <DropdownMenuTrigger asChild><BulkAction icon={<FolderInput />} label={pt('Collection')} /></DropdownMenuTrigger>
+                  <DropdownMenuContent side="top" sideOffset={10} collisionPadding={12} className="max-h-72 overflow-y-auto">
                     {state.collections.map((c) => <DropdownMenuItem key={c.id} onSelect={() => void collect(c.id)}>{c.title}</DropdownMenuItem>)}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => void collect(null)}>{pt('Take out of the collection')}</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
-              <Button size="sm" variant="outline" onClick={() => setExpiry(true)}><CalendarClock />{pt('End date')}</Button>
-              <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => trash(chosen)}><Trash2 />{pt('Move to trash')}</Button>
-            </div>
+              <BulkAction icon={<CalendarClock />} label={pt('End date')} onClick={() => setExpiry(true)} />
+              <BulkAction danger icon={<Trash2 />} label={pt('Move to trash')} onClick={() => trash(chosen)} />
+            </BulkBar>
           )}
           {state.downloads.length === 0 ? null : rows.length === 0 ? (
-            <p className="rounded-2xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground">{pt('No files match.')}</p>
+            <EmptyState title={pt('No files match.')}><Button variant="outline" onClick={() => (setFilter('all'), setQ(''))}>{pt('Clear filter')}</Button></EmptyState>
           ) : (
             <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Files')}>
               {rows.map((r, i) => (
-                <li key={r.id} ref={fileSort.rowRef(r.id)} className={cn('flex items-center gap-2 border-b bg-card py-2 pe-2 last:border-b-0 sm:gap-3 sm:pe-3', sortable ? 'ps-1' : 'ps-3', fileSort.dragId === r.id && 'relative z-10 shadow-lg')}>
-                  {sortable && <button type="button" className={cn(HANDLE_CLASS, '-me-1 sm:-me-2')} aria-label={pt('Move “{title}”', { title: r.title })} {...fileSort.handle(r.id, i)}><GripVertical className="size-4" /></button>}
-                  <input type="checkbox" className="size-4 shrink-0 accent-[color:var(--foreground)]" checked={selected.has(r.id)} onChange={() => pick(r.id)} aria-label={pt('Select “{title}”', { title: r.title })} />
+                <li key={r.id} ref={fileSort.rowRef(r.id)} className={cn('border-b bg-card last:border-b-0', fileSort.dragId === r.id && 'relative z-10 shadow-lg')}>
+                  {/* Telefonda sola kaydırma çöpe taşır (geri alınabilir), basılı tutmak seçimi başlatır. */}
+                  <SwipeRow left={{ label: pt('Move to trash'), tone: 'var(--destructive)', run: () => trash([r.id]) }} onHold={() => pick(r.id)} onTap={chosen.length ? () => pick(r.id) : undefined}>
+                  <div className={cn('flex items-center gap-2 py-2 pe-2 sm:gap-3 sm:pe-3', sortable ? 'ps-1' : 'ps-3', selected.has(r.id) && 'bg-accent/50')}>
+                  {sortable && <button type="button" data-kendi className={cn(HANDLE_CLASS, '-me-1 sm:-me-2')} aria-label={pt('Move “{title}”', { title: r.title })} {...fileSort.handle(r.id, i)}><GripVertical className="size-4" /></button>}
+                  <label className={cn('-m-2 grid shrink-0 place-items-center p-2', !chosen.length && 'pointer-coarse:hidden')}><input type="checkbox" className="size-4 pointer-coarse:size-5" checked={selected.has(r.id)} onChange={() => pick(r.id)} aria-label={pt('Select “{title}”', { title: r.title })} /></label>
                   <Ext name={r.current?.fileName ?? ''} />
-                  <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setEditing({ id: r.id, key: Date.now() })}>
+                  <button type="button" className="min-w-0 flex-1 text-start pointer-coarse:py-0.5" onClick={() => setEditing({ id: r.id, key: Date.now() })}>
                     <span className="block truncate text-sm font-medium">{r.title}</span>
                     <span className="tnum block truncate text-xs text-muted-foreground">
                       {r.current ? `${r.current.fileName} · ${size(r.current.size)}` : pt('No file uploaded')}
@@ -322,7 +339,7 @@ export default function DownloadManager({ initial, languages, base, origin, list
                       {r.collectionId !== null && ` · ${state.collections.find((c) => c.id === r.collectionId)?.title ?? ''}`}
                     </span>
                     {r.warning && (
-                      <span className="mt-0.5 flex items-center gap-1 text-xs font-medium text-[color:var(--caution)]">
+                      <span className="mt-0.5 flex items-center gap-1 text-xs font-medium text-caution">
                         <TriangleAlert className="size-3 shrink-0" />
                         <span className="truncate">{r.warning === 'expiring' ? pt('Available until {date}', { date: dayTime(r.expiresAt!) }) : pt('{n} of {max} downloads used', { n: r.downloadCount, max: r.maxDownloads! })}</span>
                       </span>
@@ -333,14 +350,15 @@ export default function DownloadManager({ initial, languages, base, origin, list
                     <Spark series={r.series} />
                     <span className="w-14 text-end">
                       <span className="tnum block text-sm font-medium">{r.last30 || '—'}</span>
-                      <span className="block text-[0.7rem] text-muted-foreground">{pt('30 days')}</span>
+                      <span className="block text-2xs text-muted-foreground">{pt('30 days')}</span>
                     </span>
                   </span>
                   <div className="flex shrink-0 items-center">
                     {r.visibility !== 'closed' && <span className="hidden sm:block"><CopyButton url={addressOf(r)} small /></span>}
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-10 sm:size-8" aria-label={pt('{title}: options', { title: r.title })}><MoreHorizontal /></Button></DropdownMenuTrigger>
+                      <DropdownMenuTrigger asChild><Button data-kendi variant="ghost" size="icon" className="size-10 sm:size-8" aria-label={pt('{title}: options', { title: r.title })}><MoreHorizontal /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="min-w-44">
+                        <DropdownMenuItem onSelect={() => pick(r.id)}><SquareCheck />{selected.has(r.id) ? pt('Clear selection') : pt('Select')}</DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => setEditing({ id: r.id, key: Date.now() })}><Pencil />{pt('Edit')}</DropdownMenuItem>
                         <DropdownMenuItem asChild><a href={`${base}/${encodeURIComponent(r.slug)}`} target="_blank" rel="noopener"><ExternalLink />{r.visibility === 'closed' ? pt('Preview ##verb') : pt('View on the site')}</a></DropdownMenuItem>
                         {r.current && <DropdownMenuItem asChild><a href={`/api/admin/download-file?version=${r.current.id}`}><Download />{pt('Download')}</a></DropdownMenuItem>}
@@ -349,6 +367,8 @@ export default function DownloadManager({ initial, languages, base, origin, list
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
+                  </div>
+                  </SwipeRow>
                 </li>
               ))}
             </ul>
@@ -360,17 +380,13 @@ export default function DownloadManager({ initial, languages, base, origin, list
         <div className="grid gap-3">
           <div><Button size="sm" onClick={() => setCollection('new')}><Plus />{pt('New collection')}</Button></div>
           {state.collections.length === 0 ? (
-            <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-12 text-center">
-              <FolderOpen className="size-7 text-muted-foreground" />
-              <p className="mt-3 font-medium">{pt('No collections yet')}</p>
-              <p className="mt-1 max-w-sm text-sm text-muted-foreground">{pt('Put several files behind one link, such as a press kit or the files of a talk.')}</p>
-            </div>
+            <EmptyState icon={<FolderOpen />} title={pt('No collections yet')} text={pt('Put several files behind one link, such as a press kit or the files of a talk.')} />
           ) : (
             <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Collections')}>
               {state.collections.map((c, i) => (
                 <li key={c.id} ref={collectionSort.rowRef(c.id)} className={cn('flex items-center gap-3 border-b bg-card py-2 pe-2 last:border-b-0', state.collections.length > 1 ? 'ps-1' : 'ps-3', collectionSort.dragId === c.id && 'relative z-10 shadow-lg')}>
                   {state.collections.length > 1 && <button type="button" className={cn(HANDLE_CLASS, '-me-2')} aria-label={pt('Move “{title}”', { title: c.title })} {...collectionSort.handle(c.id, i)}><GripVertical className="size-4" /></button>}
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted"><FolderOpen className="size-4" /></span>
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted"><FolderOpen className="size-4" /></span>
                   <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setCollection(c.id)}>
                     <span className="block truncate text-sm font-medium">{c.title}</span>
                     <span className="tnum block text-xs text-muted-foreground">{pt('{n} {n|file|files}', { n: c.files.length })}</span>
@@ -391,7 +407,7 @@ export default function DownloadManager({ initial, languages, base, origin, list
             <p className="me-auto text-sm text-muted-foreground">{pt('Files in the trash cannot be opened from any link. They are deleted for good after 30 days.')}</p>
             {state.trash.length > 0 && <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => purge(state.trash.map((t) => t.id))}><Trash2 />{pt('Empty the trash')}</Button>}
           </div>
-          {state.trash.length === 0 ? <p className="rounded-2xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground">{pt('The trash is empty.')}</p> : (
+          {state.trash.length === 0 ? <EmptyState icon={<Trash2 />} title={pt('The trash is empty.')} /> : (
             <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Trash')}>
               {state.trash.map((f) => (
                 <li key={f.id} className="flex items-center gap-3 border-b py-2 pe-2 ps-3 last:border-b-0">

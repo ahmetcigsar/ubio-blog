@@ -4,6 +4,7 @@ import { api } from '@/components/admin/api';
 import { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { EmptyState } from '@/components/admin/ListBar';
 import { Button } from '@/components/admin/ui/button';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -52,12 +53,12 @@ export default function TagManager({ languages, tags }: { languages: AdminLangua
         {languages.length > 1 && <LocaleTabs languages={languages} value={locale} onChange={setLocale} filled={(l) => Boolean(tags[l]?.length)} />}
         <label className="relative ms-auto min-w-56">
           <Search className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={pt('Search tags')} aria-label={pt('Search tags')} className="h-9 w-full rounded-md border border-input bg-card pe-3 ps-8 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25" />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={pt('Search tags')} aria-label={pt('Search tags')} className="h-9 w-full rounded-md border border-field bg-card pe-3 ps-8 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60" />
         </label>
       </div>
       <p className="text-sm text-muted-foreground">{pt('If you rename a tag to the name of another existing tag, the two are merged. The old tag page redirects to the new one.')}</p>
       {shown.length === 0 ? (
-        <p className="rounded-2xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground">{rows.length ? pt('No tags match the search.') : pt('No tags in this language.')}</p>
+        <EmptyState title={rows.length ? pt('No tags match the search.') : pt('No tags in this language.')} text={rows.length ? undefined : pt('Tags are added in the settings of a post.')} />
       ) : (
         <ul className="overflow-hidden rounded-2xl border bg-card shadow-tile">
           {shown.map((r) => (
@@ -72,7 +73,7 @@ export default function TagManager({ languages, tags }: { languages: AdminLangua
                     onKeyDown={(e) => e.key === 'Escape' && setEditing(null)}
                     maxLength={40}
                     aria-label={pt('New name for {tag}', { tag: r.tag })}
-                    className="h-8 min-w-0 flex-1 rounded-md border border-input bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
+                    className="h-8 min-w-0 flex-1 rounded-md border border-field bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60"
                   />
                   <datalist id="etiket-adlari">{rows.filter((x) => x.tag !== r.tag).map((x) => <option key={x.tag} value={x.tag} />)}</datalist>
                   <Button size="sm" type="submit" disabled={busy}>{rows.some((x) => x.tag === editing.value.trim().toLocaleLowerCase(locale) && x.tag !== r.tag) ? pt('Merge') : pt('Save')}</Button>

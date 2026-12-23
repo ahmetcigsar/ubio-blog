@@ -61,7 +61,7 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
     <section class={`${card} grid gap-4`} aria-labelledby="gsc-ozet">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 id="gsc-ozet" class="text-sm font-semibold"><Rich text={pt('Last {gscDays} days <0>· {from} – {to}</0>', { gscDays, from: gsc.totals.period.from, to: gsc.totals.period.to })} tags={[{ is: 'span', class: 'font-normal text-muted-foreground' }]} /></h2>
-        <nav class="flex gap-1" aria-label={pt('Period')}>{[7, 28, 90].map((n) => <a href={adm(`/seo?section=search-console&days=${n}`)} aria-current={n === gscDays ? 'page' : undefined} class:list={['rounded-md px-2.5 py-1 text-xs no-underline', n === gscDays ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{pt('{n} days', { n })}</a>)}</nav>
+        <nav class="flex gap-1" aria-label={pt('Period')}>{[7, 28, 90].map((n) => <a href={adm(`/seo?section=search-console&days=${n}`)} aria-current={n === gscDays ? 'page' : undefined} class:list={['pointer-coarse:grid pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:place-items-center rounded-md px-2.5 py-1 text-xs no-underline', n === gscDays ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{pt('{n} days', { n })}</a>)}</nav>
       </div>
       <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
@@ -70,7 +70,7 @@ const insights = totals ? { fresh: newQueries(7), changes: recentChanges(15), we
           { label: pt('Click-through rate'), value: pct(gsc.totals.current.ctr), d: delta(gsc.totals.current.ctr, gsc.totals.previous.ctr) },
           { label: pt('Average position'), value: gsc.totals.current.position.toLocaleString(panelTag(), { maximumFractionDigits: 1 }), d: delta(gsc.totals.current.position, gsc.totals.previous.position, true) },
         ].map((x) => (
-          <div class="rounded-xl bg-muted/60 px-3 py-2.5">
+          <div class="rounded-lg bg-muted/50 px-3 py-2.5">
             <dt class="text-xs text-muted-foreground">{x.label}</dt>
             <dd class="tnum text-xl font-bold tracking-tight">{x.value}</dd>
             <dd class="tnum text-xs" style={x.d ? `color:${x.d.tone}` : undefined}>{x.d ? pt('{text} compared with the previous period', { text: x.d.text }) : '—'}</dd>

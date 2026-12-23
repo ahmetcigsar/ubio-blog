@@ -24,10 +24,10 @@ const rangeLabel = range === 365 ? pt('1 year') : pt('{range} days', { range });
     </span>
   </div>
   {posts.length === 0 ? (
-    <p class="mt-4 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{pt('No published posts.')}</p>
+    <p class="mt-4 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{pt('No published posts.')}</p>
   ) : (
     <>
-      <div class="mt-4 grid grid-cols-[1fr_auto_auto] gap-x-5 border-b pb-1.5 sm:grid-cols-[1fr_auto_auto_auto] text-[0.7rem] font-medium text-muted-foreground">
+      <div class="mt-4 grid grid-cols-[1fr_auto_auto] gap-x-5 border-b pb-1.5 sm:grid-cols-[1fr_auto_auto_auto] text-2xs font-medium text-muted-foreground">
         <span>{pt('Post')}</span><span class="w-16 text-end">{pt('First week')}</span><span class="w-14 text-end">{rangeLabel}</span><span class="hidden w-14 text-end sm:block" title={pt('The last 400 days kept by the counters')}>{pt('Total')}</span>
       </div>
       <ul class="grid">
@@ -40,7 +40,7 @@ const rangeLabel = range === 365 ? pt('1 year') : pt('{range} days', { range });
                   <span class="block truncate text-sm font-medium">{p.title || pt('Untitled')}</span>
                   <span class="mt-1.5 flex items-center gap-2">
                     <span class="relative h-1.5 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                      {p.tracked && <span class:list={['absolute inset-y-0 start-0 rounded-full', p.ongoing ? 'bg-write/45' : 'bg-write']} style={`width:${Math.max(p.firstWeek ? 2 : 0, Math.round((p.firstWeek / scale) * 100))}%`}></span>}
+                      {p.tracked && <span class:list={['absolute inset-y-0 start-0 rounded-full', p.ongoing ? 'bg-write/40' : 'bg-write']} style={`width:${Math.max(p.firstWeek ? 2 : 0, Math.round((p.firstWeek / scale) * 100))}%`}></span>}
                       {baseline !== null && <span class="absolute inset-y-0 w-0.5 bg-foreground/40" style={`inset-inline-start:${Math.round((baseline / scale) * 100)}%`}></span>}
                     </span>
                   </span>
@@ -56,7 +56,7 @@ const rangeLabel = range === 365 ? pt('1 year') : pt('{range} days', { range });
                     <>
                       <span class="tnum block text-sm font-semibold">{p.firstWeek.toLocaleString(panelTag())}</span>
                       {r !== null && !p.ongoing && (
-                        <span class:list={['tnum block text-[0.7rem] font-medium', r >= 1.25 ? 'text-read' : r <= 0.75 ? 'text-watch' : 'text-muted-foreground']}>{fmt(r)}×</span>
+                        <span class:list={['tnum block text-2xs font-medium', r >= 1.25 ? 'text-success' : r <= 0.75 ? 'text-destructive' : 'text-muted-foreground']}>{fmt(r)}×</span>
                       )}
                     </>
                   ) : (

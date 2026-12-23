@@ -38,8 +38,8 @@ type Texts = { head: string; text: string; cta: string };
 const EMPTY: Texts = { head: '', text: '', cta: '' };
 
 const CARD = 'overflow-hidden rounded-2xl border bg-card shadow-tile';
-const FIELD = 'w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
-const LABEL = 'text-[0.8125rem] font-medium text-muted-foreground';
+const FIELD = 'w-full rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+const LABEL = 'text-ui font-medium text-muted-foreground';
 
 const TABS = [
   { key: 'content', get label() { return pt('Content'); } },
@@ -212,7 +212,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
                     const on = page.template === t.key;
                     return (
                       <button key={t.key} type="button" role="radio" aria-checked={on} onClick={() => set({ template: t.key })}
-                        className={cn('group grid content-start gap-2 rounded-xl border p-1.5 text-start transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40', on ? 'border-ring bg-accent ring-1 ring-ring' : 'hover:bg-accent/60')}>
+                        className={cn('group grid content-start gap-2 rounded-lg border p-1.5 text-start transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60', on ? 'border-ring bg-accent ring-1 ring-ring' : 'hover:bg-accent/50')}>
                         <span className="relative block aspect-[16/10] overflow-hidden rounded-lg border bg-muted">
                           <Frame src={src(t.key)} width={1280} height={800} title={pt('{label} template', { label: t.label })} />
                         </span>
@@ -241,7 +241,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
                     {page.accent === 'custom' && (
                       <div className="mt-1 grid gap-2">
                         <div className="flex items-center gap-2">
-                          <input type="color" value={page.customColor} onChange={(e) => set({ customColor: e.target.value })} aria-label={pt('Custom colour')} className="h-9 w-12 cursor-pointer rounded-md border border-input bg-card p-1" />
+                          <input type="color" value={page.customColor} onChange={(e) => set({ customColor: e.target.value })} aria-label={pt('Custom colour')} className="h-9 w-12 cursor-pointer rounded-md border border-field bg-card p-1" />
                           <input value={page.customColor} onChange={(e) => /^#[0-9a-f]{0,6}$/i.test(e.target.value) && set({ customColor: e.target.value })} maxLength={7} spellCheck={false} aria-label={pt('Custom colour code')} className={cn(FIELD, 'h-9 w-28 font-mono uppercase')} />
                         </div>
                         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -296,8 +296,8 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
           )}
 
           <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-2 rounded-2xl border bg-card/90 px-4 py-2.5 shadow-tile backdrop-blur sm:px-5 lg:bottom-3" role="region" aria-label={pt('Save')}>
-            <span className={cn('me-auto flex items-center gap-2 text-[0.8125rem]', dirty ? 'text-foreground' : 'text-muted-foreground')} aria-live="polite">
-              <span className={cn('size-2 rounded-full', dirty ? 'bg-caution' : 'bg-read')} aria-hidden="true" />
+            <span className={cn('me-auto flex items-center gap-2 text-ui', dirty ? 'text-foreground' : 'text-muted-foreground')} aria-live="polite">
+              <span className={cn('size-2 rounded-full', dirty ? 'bg-caution' : 'bg-success')} aria-hidden="true" />
               {dirty ? pt('Unsaved changes') : pt('All changes saved')}
             </span>
             <Button variant="ghost" onClick={() => setMobilePreview(true)} className="h-10 lg:hidden"><Eye />{pt('Preview ##verb')}</Button>
@@ -321,8 +321,8 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
               </a>
             </div>
           </div>
-          <div className="border-t bg-muted/40 p-3 sm:p-4">{preview}</div>
-          <p className="flex items-center gap-2 border-t px-4 py-3 text-[0.8125rem] text-muted-foreground sm:px-5" aria-live="polite">
+          <div className="border-t bg-muted/50 p-3 sm:p-4">{preview}</div>
+          <p className="flex items-center gap-2 border-t px-4 py-3 text-ui text-muted-foreground sm:px-5" aria-live="polite">
             <Gauge className="size-4 shrink-0" />
             {weight ? (
               <span><Rich text={pt('Page weight <0>{bytes}</0> · {requests} {requests|request|requests}', { bytes: formatKb(weight.bytes), requests: weight.requests })} tags={[<b className="tnum font-semibold text-foreground" />]} /></span>
@@ -341,7 +341,7 @@ export default function MaintenanceEditor({ languages, page: initialPage, texts:
           <div className="relative mx-auto aspect-[390/844] w-full max-w-[18rem] overflow-hidden rounded-2xl border bg-background">
             {mobilePreview && <Frame src={src()} width={390} height={844} title={pt('Maintenance page phone preview')} live />}
           </div>
-          <a href={src()} target="_blank" rel="noopener" className="inline-flex items-center justify-center gap-1.5 text-[0.8125rem] font-medium text-muted-foreground hover:text-foreground">
+          <a href={src()} target="_blank" rel="noopener" className="inline-flex items-center justify-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground">
             <ExternalLink className="size-3.5" />{pt('Open in a new tab')}
           </a>
         </DialogContent>
@@ -384,14 +384,14 @@ function StatusCard({ enabled, busy, page, since, onStart, onStop, onSetTime }: 
   facts.push(<><Rich text={pt('Template: <0>{template}</0>', { template })} tags={[<b className="font-medium text-foreground" />]} /></>);
 
   return (
-    <section className={cn('rounded-2xl border p-4 shadow-tile sm:p-5', enabled ? 'border-caution/40 bg-caution/10' : 'bg-card')} aria-labelledby="bakim-durum">
+    <section className={cn('rounded-2xl border p-4 shadow-tile sm:p-5', enabled ? 'ton-caution kutu-ton' : 'bg-card')} aria-labelledby="bakim-durum">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <span className={cn('grid size-11 shrink-0 place-items-center rounded-xl', enabled ? 'bg-caution text-white dark:text-black' : 'bg-read/15 text-read')} aria-hidden="true">
+        <span className={cn('grid size-11 shrink-0 place-items-center rounded-lg', enabled ? 'bg-caution text-white dark:text-black' : 'bg-success/20 text-success')} aria-hidden="true">
           <Power className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
           <h2 id="bakim-durum" className="text-lg font-semibold tracking-tight">{enabled ? pt('The site is in maintenance') : pt('The site is open')}</h2>
-          <p className="text-[0.8125rem] text-muted-foreground">
+          <p className="text-ui text-muted-foreground">
             {enabled ? pt('Visitors see the maintenance page; while signed in you see the site as usual.') : pt('Visitors see the site as usual. Once you start maintenance they will see the page you prepare below.')}
           </p>
         </div>
@@ -399,7 +399,7 @@ function StatusCard({ enabled, busy, page, since, onStart, onStop, onSetTime }: 
           {busy && <Loader2 className="animate-spin" />}{enabled ? pt('End maintenance') : pt('Start maintenance')}
         </Button>
       </div>
-      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-current/10 pt-3 text-[0.8125rem] text-muted-foreground">
+      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-current/10 pt-3 text-ui text-muted-foreground">
         {facts.map((f, i) => <li key={i}>{f}</li>)}
       </ul>
     </section>
@@ -419,10 +419,10 @@ function Tabs({ value, onChange }: { value: Tab; onChange: (t: Tab) => void }) {
     list.current?.querySelector<HTMLButtonElement>(`#tab-${next.key}`)?.focus();
   };
   return (
-    <div ref={list} role="tablist" aria-label={pt('Maintenance page settings')} onKeyDown={onKey} className="grid grid-cols-4 gap-1 rounded-xl border bg-card p-1 shadow-tile">
+    <div ref={list} role="tablist" aria-label={pt('Maintenance page settings')} onKeyDown={onKey} className="grid grid-cols-4 gap-1 rounded-lg border bg-card p-1 shadow-tile">
       {TABS.map((t) => (
         <button key={t.key} id={`tab-${t.key}`} type="button" role="tab" aria-selected={value === t.key} aria-controls={`panel-${t.key}`} tabIndex={value === t.key ? 0 : -1} onClick={() => onChange(t.key)}
-          className={cn('h-10 rounded-lg text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:h-9', value === t.key ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
+          className={cn('h-10 rounded-lg text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60 sm:h-9', value === t.key ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
           {t.label}
         </button>
       ))}

@@ -15,7 +15,7 @@ export function Translations({ languages, value, fields, onChange }: { languages
   if (!current) return null;
   const set = (key: string, text: string) => onChange({ ...value, [current.code]: { ...value[current.code], [key]: text } });
   return (
-    <div className="grid gap-2 rounded-xl border border-dashed p-3">
+    <div className="grid gap-2 rounded-lg border border-dashed p-3">
       <span className="flex flex-wrap items-center justify-between gap-2">
         <span className={label}>{others.length > 1 ? pt('In other languages (optional)') : pt('In {name} (optional)', { name: current.name })}</span>
         <LocaleTabs languages={others} value={current.code} onChange={setLang} filled={(code) => Boolean(value[code]?.title?.trim())} />

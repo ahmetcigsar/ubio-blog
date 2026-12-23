@@ -17,7 +17,7 @@ import { ModuleIcon, Setting, useModules } from './shared';
 import MaintenanceEditor, { type MaintenanceProps } from './MaintenanceEditor';
 
 const CARD = 'overflow-hidden rounded-2xl border bg-card shadow-tile';
-const LINK = 'inline-flex min-h-10 items-center gap-1 text-[0.8125rem] font-medium no-underline hover:underline sm:min-h-0';
+const LINK = 'inline-flex min-h-10 items-center gap-1 text-ui font-medium no-underline hover:underline sm:min-h-0';
 const INLINE = 'font-medium text-foreground underline underline-offset-2';
 
 /** Tek modülün sayfası: aç/kapat, ne yaptığı, eksiği, sayıları, sitede nerede göründüğü ve ayarları.
@@ -58,17 +58,17 @@ export default function ModuleDetail({ moduleKey, initial, extras: initialExtras
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">{row.enabled ? pt('On') : pt('Off')}</span>
             {/* Uyarılar aşağıda ayrıntısıyla yazılı; burada yalnızca olağan durum. */}
-            {status.state === 'on' && <span className="mt-0.5 block text-[0.8125rem] text-muted-foreground">{status.text}</span>}
+            {status.state === 'on' && <span className="mt-0.5 block text-ui text-muted-foreground">{status.text}</span>}
           </span>
           {busy === def.key && <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />}
           <Switch checked={row.enabled} disabled={busy !== null} aria-label={pt('{title} module', { title: def.title })} onCheckedChange={(v) => toggle(def, v)} />
         </label>
         <p className="border-t px-4 py-3.5 text-sm text-muted-foreground sm:px-5">{def.summary}</p>
-        {!row.enabled && <p className="mx-4 mb-4 rounded-lg border bg-muted/60 px-3 py-2 text-[0.8125rem] text-muted-foreground sm:mx-5">{def.offNote}</p>}
+        {!row.enabled && <p className="mx-4 mb-4 rounded-lg border bg-muted/50 px-3 py-2 text-ui text-muted-foreground sm:mx-5">{def.offNote}</p>}
       </section>
 
       {status.warn && (
-        <p className="flex gap-2 rounded-lg border border-caution/40 bg-caution/10 px-3 py-2 text-[0.8125rem] text-foreground" role="status">
+        <p className="flex gap-2 rounded-lg border ton-caution kutu-ton px-3 py-2 text-ui text-foreground" role="status">
           <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-caution" aria-hidden="true" />
           <span><Rich text={status.warn.detail} tags={[<a href={status.warn.href} className={INLINE} />]} /></span>
         </p>
@@ -83,7 +83,7 @@ export default function ModuleDetail({ moduleKey, initial, extras: initialExtras
           {status.stats.length > 0 && (
             <div className={cn('grid grid-cols-2 gap-3', !row.enabled && 'opacity-60')}>
               {status.stats.map((s) => (
-                <div key={s.label} className="rounded-xl border bg-muted/30 px-3 py-2.5">
+                <div key={s.label} className="rounded-lg border bg-muted/50 px-3 py-2.5">
                   <div className="tnum text-2xl font-bold tracking-tight">{s.value.toLocaleString(panelTag())}</div>
                   <div className="text-xs text-muted-foreground">{s.label}</div>
                 </div>
@@ -92,7 +92,7 @@ export default function ModuleDetail({ moduleKey, initial, extras: initialExtras
           )}
           {/* Sitede ne değişir: modülün o an yayımladığı sayfalar (tanımdaki `pages` ve ayarlara göre). */}
           {def.pages && (
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-muted-foreground">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui text-muted-foreground">
               {status.pages.length === 0 ? pt('It publishes no page on the site right now.') : (
                 <>
                   {pt('Pages on the site:')}

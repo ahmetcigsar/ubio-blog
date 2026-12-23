@@ -54,7 +54,7 @@ const stepLabel = step ? fill(t.stepOf, { n: step, total }) : '';
             {Array.from({ length: total }, (_, i) => <span class="h-1.5 rounded-full bg-white/14" style={i < step ? `background: var(--${TONES[i % TONES.length]})` : undefined} />)}
           </div>
         )}
-        <h1 class="kurulum-baslik mt-7 text-[1.75rem] leading-[1.12] font-extrabold tracking-tight [font-stretch:88%] sm:text-[2.25rem]">{heading}</h1>
+        <h1 class="kurulum-baslik mt-7 text-3xl leading-[1.12] font-extrabold tracking-tight [font-stretch:88%] sm:text-4xl">{heading}</h1>
         {intro && <p class="mt-2.5 text-base text-pretty text-muted-foreground">{intro}</p>}
       </div>
     </header>

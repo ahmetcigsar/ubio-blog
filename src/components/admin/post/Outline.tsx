@@ -21,9 +21,9 @@ export function Outline({ body, onJump }: { body: string; onJump: (offset: numbe
     <div className="grid gap-3">
       <dl className="grid grid-cols-3 gap-2">
         {cells.map(([k, v]) => (
-          <div key={k} className="rounded-lg bg-muted/60 px-2.5 py-1.5">
+          <div key={k} className="rounded-lg bg-muted/50 px-2.5 py-1.5">
             <dd className="tnum text-sm font-semibold">{typeof v === 'number' ? v.toLocaleString(panelTag()) : v}</dd>
-            <dt className="text-[0.7rem] text-muted-foreground">{k}</dt>
+            <dt className="text-2xs text-muted-foreground">{k}</dt>
           </div>
         ))}
       </dl>
@@ -36,12 +36,12 @@ export function Outline({ body, onJump }: { body: string; onJump: (offset: numbe
               <button
                 type="button"
                 onClick={() => onJump(h.offset)}
-                className={`w-full truncate rounded-md px-2 py-1 text-start hover:bg-accent ${h.level === 3 ? 'ps-5 text-muted-foreground' : 'font-medium'}`}
+                className={`w-full truncate rounded-md px-2 py-1 text-start hover:bg-accent pointer-coarse:min-h-10 ${h.level === 3 ? 'ps-5 text-muted-foreground' : 'font-medium'}`}
                 title={h.text}
               >
                 {h.text}
               </button>
-              {i === orphan && <span className="block px-2 text-xs text-[color:var(--caution)]">{pt('A subheading that is not under a heading.')}</span>}
+              {i === orphan && <span className="block px-2 text-xs text-caution">{pt('A subheading that is not under a heading.')}</span>}
             </li>
           ))}
         </ol>

@@ -44,7 +44,7 @@ export function Rating({ value, onChange, size = 'sm', scale = 'stars', whole = 
 
   return (
     <span
-      className={cn('inline-flex items-center text-[color:var(--sun)]', size === 'lg' ? 'gap-1' : 'gap-px', className)}
+      className={cn('inline-flex items-center text-sun', size === 'lg' ? 'gap-1' : 'gap-px', className)}
       role={onChange ? 'radiogroup' : 'img'}
       aria-label={`${label ? `${label}: ` : ''}${value ? text(value) : pt('No rating')}`}
       onMouseLeave={() => setHover(null)}

@@ -50,7 +50,7 @@ function useFonts(families: string[]) {
 }
 
 const card = 'rounded-2xl border bg-card shadow-tile';
-const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+const label = 'text-ui font-medium text-muted-foreground';
 const hint = 'text-xs text-muted-foreground';
 
 function Steps({ name, title, note, value, options, onPick }: { name: string; title: string; note?: string; value: string; options: { key: string; label: string }[]; onPick: (key: string) => void }) {
@@ -59,7 +59,7 @@ function Steps({ name, title, note, value, options, onPick }: { name: string; ti
       <span className={label} id={`l-${name}`}>{title}{note && <span className="font-normal"> · {note}</span>}</span>
       <div className="seg grid! w-full gap-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
         {options.map((x) => (
-          <label key={x.key} className="h-auto min-h-8 px-1 py-1 text-center text-[0.8125rem] leading-tight wrap-anywhere pointer-coarse:h-auto pointer-coarse:min-h-10">
+          <label key={x.key} className="h-auto min-h-8 px-1 py-1 text-center text-ui leading-tight wrap-anywhere pointer-coarse:h-auto pointer-coarse:min-h-10">
             <input type="radio" name={name} value={x.key} checked={value === x.key} onChange={() => onPick(x.key)} />{x.label}
           </label>
         ))}
@@ -169,8 +169,8 @@ export default function TypographyEditor({ initial }: { initial: Typography }) {
     const stack = familyStack(family) ?? (key === 'code' && family === DEFAULT_FAMILY ? MONO : OWN_STACK);
     const summary = [nameOf(key), st.weight ? `${st.weight}` : null, st.size !== 100 ? panelPercent(st.size) : null].filter(Boolean).join(' · ');
     return (
-      <li key={key} className={cn('border-b last:border-b-0', isOpen && 'bg-muted/40')} data-alan={`row-${key}`}>
-        <button type="button" aria-expanded={isOpen} aria-controls={`${id}-panel`} onClick={() => setOpen(isOpen ? null : key)} className="flex w-full items-center gap-3 px-4 py-3 text-start outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/45">
+      <li key={key} className={cn('border-b last:border-b-0', isOpen && 'bg-muted/50')} data-alan={`row-${key}`}>
+        <button type="button" aria-expanded={isOpen} aria-controls={`${id}-panel`} onClick={() => setOpen(isOpen ? null : key)} className="flex w-full items-center gap-3 px-4 py-3 text-start outline-none hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/60">
           <span className="grid min-w-0 flex-1 gap-0.5">
             <span id={`l-${id}`} className="text-sm font-medium">{role.label}</span>
             <span className={cn('truncate text-xs', isDefaultStyle(st) ? 'text-muted-foreground' : 'text-foreground')}>{summary}</span>
@@ -192,7 +192,7 @@ export default function TypographyEditor({ initial }: { initial: Typography }) {
               </div>
               <div className="field min-w-0">
                 <label htmlFor={`${id}-size`}><Rich text={pt('Size <0>{size}%</0>', { size: st.size })} tags={[<span className="tabular-nums text-foreground" />]} /></label>
-                <input id={`${id}-size`} type="range" min={SIZE_MIN} max={SIZE_MAX} step={5} value={st.size} className="mt-2.5 w-full accent-[var(--write)]" onChange={(e) => update(key, { size: Number(e.target.value) })} />
+                <input id={`${id}-size`} type="range" min={SIZE_MIN} max={SIZE_MAX} step={5} value={st.size} className="mt-2.5 w-full" onChange={(e) => update(key, { size: Number(e.target.value) })} />
               </div>
             </div>
             {!isDefaultStyle(st) && <div><button type="button" className="btn ghost small" onClick={() => update(key, defaultStyle())}><RotateCcw className="size-3.5" /> {pt('Reset to default')}</button></div>}
@@ -210,7 +210,7 @@ export default function TypographyEditor({ initial }: { initial: Typography }) {
         <div className="grid gap-3 p-4">
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={pt('Text to change')} data-alan="target" data-gecici>
             {MAIN.map((key) => (
-              <label key={key} className="grid min-w-0 cursor-pointer content-start gap-1 rounded-lg border px-3 py-2.5 transition-colors hover:border-input has-checked:border-primary has-checked:bg-primary/8 has-checked:ring-1 has-checked:ring-primary has-focus-visible:ring-[3px] has-focus-visible:ring-ring/45">
+              <label key={key} className="grid min-w-0 cursor-pointer content-start gap-1 rounded-lg border px-3 py-2.5 transition-colors hover:border-input has-checked:border-primary has-checked:bg-primary/10 has-checked:ring-1 has-checked:ring-primary has-focus-visible:ring-[3px] has-focus-visible:ring-ring/60">
                 <input type="radio" name="hedef" value={key} checked={target === key} onChange={() => setTarget(key)} className="sr-only" />
                 <span className={cn('flex items-center justify-between gap-2 text-xs font-medium', target === key ? 'text-primary' : 'text-muted-foreground')}>{ROLES.find((r) => r.key === key)!.label}{waiting(t[key].family) && <Loader2 aria-hidden="true" className="size-3 animate-spin" />}</span>
                 <FontName id={t[key].family} label={nameOf(key)} className="text-base" />
@@ -229,10 +229,10 @@ export default function TypographyEditor({ initial }: { initial: Typography }) {
               const on = pair === p.key;
               return (
                 <button key={p.key} type="button" aria-pressed={on} data-pair={p.key} onClick={() => setT(applyPair(t, p))}
-                  className="relative grid min-w-0 cursor-pointer content-start gap-1 rounded-lg border p-3 text-start outline-none transition-colors hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-pressed:border-primary aria-pressed:bg-primary/5 aria-pressed:ring-1 aria-pressed:ring-primary">
+                  className="relative grid min-w-0 cursor-pointer content-start gap-1 rounded-lg border p-3 text-start outline-none transition-colors hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/60 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:ring-1 aria-pressed:ring-primary">
                   <span className="pe-6 text-xs font-medium text-muted-foreground">{p.label}</span>
-                  <FontName id={p.head} label={OWN_NAME} className="text-[1.2rem]" />
-                  <FontName id={p.body} label={OWN_NAME} className="text-[0.8125rem] opacity-75" />
+                  <FontName id={p.head} label={OWN_NAME} className="text-xl" />
+                  <FontName id={p.body} label={OWN_NAME} className="text-ui opacity-75" />
                   {on && <span aria-hidden="true" className="absolute end-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground">{busy ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" strokeWidth={3.5} />}</span>}
                 </button>
               );

@@ -27,7 +27,7 @@ export function busy(b: HTMLButtonElement, on: boolean, text: string) {
 export function show(out: HTMLElement | null, text: string, ok: boolean | null = null) {
   if (!out) return;
   out.textContent = text;
-  out.style.color = ok === null ? '' : ok ? 'var(--read)' : 'var(--destructive)';
+  out.style.color = ok === null ? '' : ok ? 'var(--success)' : 'var(--destructive)';
   out.classList.remove('hidden');
 }
 

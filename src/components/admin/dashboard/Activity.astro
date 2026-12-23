@@ -28,7 +28,7 @@ const describe = (d: (typeof data.days)[number]) =>
   </div>
   <div class="mt-4 overflow-x-auto pb-1">
     <div class="min-w-[34rem]">
-      <div class="grid gap-[3px] text-[0.65rem] text-muted-foreground" style={`grid-template-columns: repeat(${weeks}, minmax(0, 1fr))`} aria-hidden="true">
+      <div class="grid gap-[3px] text-2xs text-muted-foreground" style={`grid-template-columns: repeat(${weeks}, minmax(0, 1fr))`} aria-hidden="true">
         {monthAt.map((m) => <span class="h-4 overflow-visible whitespace-nowrap">{m}</span>)}
       </div>
       <ol class="mt-1 grid grid-flow-col grid-rows-7 gap-[3px]" style={`grid-template-columns: repeat(${weeks}, minmax(0, 1fr))`} aria-hidden="true">

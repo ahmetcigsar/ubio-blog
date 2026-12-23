@@ -5,9 +5,9 @@ interface Props { name: string; title: string; value: string; options: { key: st
 const { name, title, value, options, hint } = Astro.props;
 ---
 <div class="grid gap-2" role="radiogroup" aria-labelledby={`l-${name}`} data-alan>
-  <span class="text-[0.8125rem] font-medium text-muted-foreground" id={`l-${name}`}>{title}</span>
+  <span class="text-ui font-medium text-muted-foreground" id={`l-${name}`}>{title}</span>
   <div class:list={['seg grid! w-full max-w-md gap-1', options.length === 4 ? 'grid-cols-2' : 'grid-cols-3']}>
-    {options.map((x) => <label class="h-auto min-h-8 px-1 py-1 text-center leading-tight wrap-anywhere max-[22rem]:text-[0.8125rem] pointer-coarse:h-auto pointer-coarse:min-h-10"><input type="radio" name={name} value={x.key} checked={value === x.key} />{x.label}</label>)}
+    {options.map((x) => <label class="h-auto min-h-8 px-1 py-1 text-center leading-tight wrap-anywhere max-[22rem]:text-ui pointer-coarse:h-auto pointer-coarse:min-h-10"><input type="radio" name={name} value={x.key} checked={value === x.key} />{x.label}</label>)}
   </div>
   {hint && <p class="text-xs text-muted-foreground">{hint}</p>}
 </div>

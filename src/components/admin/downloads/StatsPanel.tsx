@@ -35,7 +35,7 @@ function Breakdown({ title, rows, name = (s) => s }: { title: string; rows: { la
         <ul className="grid gap-1.5">
           {rows.map((r) => (
             <li key={r.label} className="relative flex items-center justify-between gap-3 overflow-hidden rounded-md px-2.5 py-1.5 text-sm">
-              <span className="absolute inset-y-0 start-0 rounded-md bg-signal/12" style={{ width: `${(r.n / top) * 100}%` }} aria-hidden="true" />
+              <span className="absolute inset-y-0 start-0 rounded-md bg-signal/10" style={{ width: `${(r.n / top) * 100}%` }} aria-hidden="true" />
               <span className="relative truncate" title={r.label}>{name(r.label)}</span>
               <span className="tnum relative font-medium">{num(r.n)}</span>
             </li>

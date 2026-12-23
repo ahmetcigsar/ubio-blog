@@ -23,8 +23,8 @@ import type { AdminLanguage } from '../LocaleTabs';
 export type { Locale };
 export interface Cover { id: string; url: string; alt: string }
 
-export const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
-export const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+export const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+export const label = 'text-ui font-medium text-muted-foreground';
 
 /** Kategori seçimi; listede olmayan kategori buradan da açılır (Yazılar → Kategoriler'e gitmeden). Adresi ve
  *  diğer dillerdeki adı sonra Kategoriler sayfasından düzenlenir. */
@@ -125,8 +125,8 @@ export function CoverSection({ cover, onChange, onFile, onLibrary }: { cover: Co
             <input value={cover.alt} maxLength={200} onChange={(e) => onChange({ ...cover, alt: e.target.value })} className={field} />
           </label>
           <span className="flex flex-wrap gap-x-4 gap-y-1">
-            <button type="button" onClick={() => picker.current?.click()} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Replace image')}</button>
-            <button type="button" onClick={onLibrary} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Choose from the library')}</button>
+            <button type="button" onClick={() => picker.current?.click()} className="dokun text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Replace image')}</button>
+            <button type="button" onClick={onLibrary} className="dokun text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Choose from the library')}</button>
           </span>
         </>
       ) : (
@@ -144,7 +144,7 @@ export function CoverSection({ cover, onChange, onFile, onLibrary }: { cover: Co
           <span className="grid justify-items-center gap-1.5"><ImagePlus className="size-5" />{pt('Choose or drop an image')}</span>
         </button>
       )}
-      {!cover && <button type="button" onClick={onLibrary} className="justify-self-start text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Choose from the library')}</button>}
+      {!cover && <button type="button" onClick={onLibrary} className="dokun justify-self-start text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Choose from the library')}</button>}
       <input
         ref={picker}
         type="file"
@@ -288,7 +288,7 @@ export function Settings(props: {
         </label>
         {announce && !notified && (
           <label className="grid gap-1.5 text-sm">
-            <span className="text-[0.8125rem] font-medium text-muted-foreground"><Rich text={pt('Personal note in the email <0>(optional, {locale})</0>', { locale: displayName(locale, panelLocale()) })} tags={[<span className="font-normal" />]} /></span>
+            <span className="text-ui font-medium text-muted-foreground"><Rich text={pt('Personal note in the email <0>(optional, {locale})</0>', { locale: displayName(locale, panelLocale()) })} tags={[<span className="font-normal" />]} /></span>
             <textarea value={d.newsletterNote ?? ''} maxLength={500} rows={3} placeholder={pt('Say in a sentence or two why you wrote this post or who it is for.')}
               onChange={(e) => onDraft(locale, { newsletterNote: e.target.value })}
               className={cn(field, 'h-auto min-h-16 py-2 leading-relaxed [field-sizing:content]')} />
@@ -297,8 +297,8 @@ export function Settings(props: {
         )}
         {props.announcement && d.title.trim() && (
           <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <a href={props.announcement.previewUrl(locale)} target="_blank" rel="noopener" className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Preview the email')}</a>
-            <button type="button" onClick={() => props.announcement!.onTest(locale)} className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Send me a test')}</button>
+            <a href={props.announcement.previewUrl(locale)} target="_blank" rel="noopener" className="dokun text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Preview the email')}</a>
+            <button type="button" onClick={() => props.announcement!.onTest(locale)} className="dokun text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{pt('Send me a test')}</button>
             <span className="basis-full text-xs text-muted-foreground">{pt('Made from the saved {locale} text.', { locale: displayName(locale, panelLocale()) })}</span>
           </span>
         )}
@@ -369,7 +369,7 @@ export function Settings(props: {
       >
         <label className="grid gap-1.5">
           <span className={label}>{pt('Address')}</span>
-          <div className="adres flex h-9 items-center overflow-hidden rounded-md border border-input bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25">
+          <div className="adres flex h-9 items-center overflow-hidden rounded-md border border-field bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/60">
             <span className="shrink-0 border-e bg-muted px-2.5 text-xs leading-9 text-muted-foreground">{base}</span>
             <input
               value={slugShown}
@@ -438,20 +438,20 @@ export function Settings(props: {
           <input value={d.seoTitle} maxLength={120} onChange={(e) => onDraft(locale, { seoTitle: e.target.value })} placeholder={d.title || pt('If empty, the post’s title is used')} className={field} />
           <LengthMeter value={fullSerpTitle.length} min={30} max={TITLE_MAX} hard={75} />
           {props.seo.report.stats.titlePixels !== null && (
-            <span className="text-[0.7rem] text-muted-foreground"><Rich text={pt('Template: {titleTemplate} (<0>SEO → Titles</0>) · about {titlePixels} / 580 pixels', { titleTemplate: props.seo.titleTemplate, titlePixels: props.seo.report.stats.titlePixels })} tags={[<a href={adm('/seo?section=titles')} className="underline underline-offset-2" />]} /></span>
+            <span className="text-2xs text-muted-foreground"><Rich text={pt('Template: {titleTemplate} (<0>SEO → Titles</0>) · about {titlePixels} / 580 pixels', { titleTemplate: props.seo.titleTemplate, titlePixels: props.seo.report.stats.titlePixels })} tags={[<a href={adm('/seo?section=titles')} className="underline underline-offset-2" />]} /></span>
           )}
         </label>
         <label className="grid gap-1.5">
           <span className={label}>{pt('Search description')}</span>
           <textarea value={d.seoDescription} maxLength={300} onChange={(e) => onDraft(locale, { seoDescription: e.target.value })} placeholder={pt('If empty, the excerpt is used, or the start of the post if there is none.')} className={cn(field, 'h-auto min-h-16 py-2 leading-relaxed [field-sizing:content]')} />
           <LengthMeter value={excerpt.length} min={DESC_MIN} max={DESC_MAX} hard={200} />
-          {desc.source !== 'seo' && <span className="text-[0.7rem] text-muted-foreground">{pt('Currently using the {v1}.', { v1: desc.source === 'excerpt' ? pt('excerpt') : pt('start of the post') })}</span>}
+          {desc.source !== 'seo' && <span className="text-2xs text-muted-foreground">{pt('Currently using the {v1}.', { v1: desc.source === 'excerpt' ? pt('excerpt') : pt('start of the post') })}</span>}
         </label>
         <label className="grid gap-1.5">
           <span className={label}>{pt('Short answer')}</span>
           <textarea value={d.summary ?? ''} maxLength={600} onChange={(e) => onDraft(locale, { summary: e.target.value })} placeholder={pt('A direct answer of two or three sentences to the post’s question: first the conclusion, then one important detail.')} className={cn(field, 'h-auto min-h-16 py-2 leading-relaxed [field-sizing:content]')} />
           <LengthMeter value={(d.summary ?? '').length} min={120} max={450} hard={600} />
-          <span className="text-[0.7rem] text-muted-foreground"><Rich text={pt('For assistants such as ChatGPT, Claude and Perplexity: it goes at the top of the post’s Markdown version and llms-full.txt, and into the schema as the abstract. Showing it on the site is switched on under <0>SEO → AI</0>.')} tags={[<a href={adm('/seo?section=ai#okunabilirlik')} className="underline underline-offset-2" />]} /></span>
+          <span className="text-2xs text-muted-foreground"><Rich text={pt('For assistants such as ChatGPT, Claude and Perplexity: it goes at the top of the post’s Markdown version and llms-full.txt, and into the schema as the abstract. Showing it on the site is switched on under <0>SEO → AI</0>.')} tags={[<a href={adm('/seo?section=ai#okunabilirlik')} className="underline underline-offset-2" />]} /></span>
         </label>
         <SocialPreview
           host={props.seo.host}
@@ -465,7 +465,7 @@ export function Settings(props: {
           stale={props.seo.stale}
         />
         <details className="rounded-lg border px-3 py-2.5" open={Boolean(d.socialTitle || d.socialDescription || props.socialImage)}>
-          <summary className="cursor-pointer text-[0.8125rem] font-medium text-muted-foreground">{pt('Share card (Facebook, X, LinkedIn)')}</summary>
+          <summary className="cursor-pointer text-ui font-medium text-muted-foreground pointer-coarse:py-2.5">{pt('Share card (Facebook, X, LinkedIn)')}</summary>
           <div className="mt-3 grid gap-3">
             <label className="grid gap-1.5">
               <span className={label}>{pt('Share title')}</span>
@@ -480,13 +480,13 @@ export function Settings(props: {
             <div className="grid gap-1.5">
               <span className={label}>{pt('Share image')}</span>
               <div className="flex items-center gap-2">
-                {props.socialImage && <img src={props.socialImage.url} alt="" className="h-10 w-[4.75rem] rounded border object-cover" />}
+                {props.socialImage && <img src={props.socialImage.url} alt="" className="h-10 w-[4.75rem] rounded-sm border object-cover" />}
                 <button type="button" onClick={props.onSocialLibrary} className="h-8 rounded-md border px-2.5 text-xs hover:bg-accent">{props.socialImage ? pt('Replace') : pt('Choose from the library')}</button>
                 {props.socialImage && <button type="button" onClick={() => onPost({ socialImage: null })} className="h-8 rounded-md px-2.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">{pt('Remove')}</button>}
               </div>
-              <span className="text-[0.7rem] text-muted-foreground">{pt('If empty, the share card is made from the cover and the title. Recommended size 1200 × 630.')}</span>
+              <span className="text-2xs text-muted-foreground">{pt('If empty, the share card is made from the cover and the title. Recommended size 1200 × 630.')}</span>
             </div>
-            <span className="text-[0.7rem] text-muted-foreground">{pt('Empty fields use the search title and description. The title and description are per language; the image is the same in all languages.')}</span>
+            <span className="text-2xs text-muted-foreground">{pt('Empty fields use the search title and description. The title and description are per language; the image is the same in all languages.')}</span>
           </div>
         </details>
         <label className="flex items-center justify-between gap-3 border-t pt-3 text-sm">
@@ -496,7 +496,7 @@ export function Settings(props: {
         <label className="grid gap-1.5">
           <span className={label}>{pt('Canonical address')}</span>
           <input dir="ltr" value={d.canonicalUrl} maxLength={500} onChange={(e) => onDraft(locale, { canonicalUrl: e.target.value })} placeholder={pt('If empty, the post’s own address')} inputMode="url" spellCheck={false} className={field} />
-          <span className="text-[0.7rem] text-muted-foreground">{pt('If the post was first published somewhere else, enter its full address there; search engines show that page as the original.')}</span>
+          <span className="text-2xs text-muted-foreground">{pt('If the post was first published somewhere else, enter its full address there; search engines show that page as the original.')}</span>
         </label>
       </Section>
     </>
@@ -515,7 +515,7 @@ export function Settings(props: {
           options={[
             { value: 'yazi', label: pt('Post') },
             { value: 'yayin', label: pt('Publishing') },
-            { value: 'seo', label: <>SEO{props.seo.report.stats.words > 0 && <span className="size-1.5 rounded-full" style={{ background: props.seo.report.score >= 80 ? 'var(--read)' : props.seo.report.score >= 50 ? 'var(--caution)' : 'var(--destructive)' }} />}</> },
+            { value: 'seo', label: <>SEO{props.seo.report.stats.words > 0 && <span className="size-1.5 rounded-full" style={{ background: props.seo.report.score >= 80 ? 'var(--success)' : props.seo.report.score >= 50 ? 'var(--caution)' : 'var(--destructive)' }} />}</> },
           ]}
         />
       </div>

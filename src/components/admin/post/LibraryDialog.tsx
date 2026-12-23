@@ -2,6 +2,7 @@ import { panelPercent, pt } from '@/lib/pt';
 import { api } from '@/components/admin/api';
 import { useEffect, useRef, useState } from 'react';
 import { Check, FileText, Film, Loader2, Music, Search, Upload } from 'lucide-react';
+import { GridSkeleton } from '@/components/admin/ListBar';
 import { Button } from '@/components/admin/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
 import { assetMarkdown, captionOf, IMAGE_ACCEPT, MEDIA_ACCEPT, type Asset, type Page } from '@/components/admin/gorseller/types';
@@ -11,7 +12,7 @@ import type { Uploaded } from './ImageDialog';
 
 const KIND_ICON = { video: Film, audio: Music, pdf: FileText } as const;
 const picked = (it: Asset): Uploaded => ({ id: it.id, url: it.url, preview: it.preview, alt: it.alt, kind: it.kind, name: it.name, caption: captionOf(it) || undefined });
-const control = 'h-9 rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+const control = 'h-9 rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
 
 /** Kütüphaneden seçilenlerin metne yazılacak Markdown'ı. Art arda (aynı paragrafta) duran görseller sitede galeri
  *  olur; video ve ses oynatıcıya, PDF bağlantıya çevrilir. */
@@ -141,7 +142,7 @@ export function LibraryDialog({ open, purpose, onPick, onPickMany, onCancel }: {
         </div>
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         <div className="max-h-[55dvh] overflow-y-auto overscroll-contain">
-          {items.length === 0 && !busy && !error ? (
+          {items.length === 0 && busy ? <GridSkeleton n={6} /> : items.length === 0 && !error ? (
             <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{q || tag ? pt('No images match the search.') : pt('No images uploaded yet.')}</p>
           ) : (
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -154,7 +155,7 @@ export function LibraryDialog({ open, purpose, onPick, onPickMany, onCancel }: {
                       type="button"
                       onClick={() => choose(it)}
                       aria-pressed={several ? at >= 0 : undefined}
-                      className={cn('group relative block w-full overflow-hidden rounded-lg border bg-muted text-start hover:border-ring focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/25', at >= 0 && 'border-primary ring-2 ring-primary')}
+                      className={cn('group relative block w-full overflow-hidden rounded-lg border bg-muted text-start hover:border-ring focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60', at >= 0 && 'border-primary ring-2 ring-primary')}
                     >
                       {Icon && !it.thumb ? <span className="grid aspect-[3/2] w-full place-items-center text-muted-foreground"><Icon className="size-7" /></span> : <img src={it.thumb} alt={it.alt} loading="lazy" className="aspect-[3/2] w-full object-cover" style={{ backgroundColor: it.color ?? undefined }} />}
                       {at >= 0 && <span className="tnum absolute top-1.5 start-1.5 grid size-6 place-items-center rounded-full bg-primary text-xs font-medium text-primary-foreground" aria-hidden="true">{at + 1}</span>}

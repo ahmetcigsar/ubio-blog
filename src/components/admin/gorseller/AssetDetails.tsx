@@ -329,7 +329,7 @@ function Details({ asset, docked, languages, ai, advance, knownTags, onClose, on
           }}
         />
         {pending && (
-          <div className="grid gap-3 rounded-lg border bg-muted/40 p-3" role="region" aria-label={pt('Replace image')}>
+          <div className="grid gap-3 rounded-lg border bg-muted/50 p-3" role="region" aria-label={pt('Replace image')}>
             <div className="flex items-center gap-2">
               {picture && <><Thumb asset={asset} className="size-16 shrink-0 rounded-md border" /><ArrowRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" /><img src={pending.url} alt="" className="size-16 shrink-0 rounded-md border object-cover" /></>}
               <span className="min-w-0 truncate text-xs text-muted-foreground">{pending.file.name}</span>
@@ -452,7 +452,7 @@ function Details({ asset, docked, languages, ai, advance, knownTags, onClose, on
           <ul className="grid grid-cols-4 gap-2">
             {asset.alike.map((o) => (
               <li key={o.id}>
-                <button type="button" onClick={() => onOpen(o.id)} title={[o.name, pixels(o), o.bytes ? size(o.bytes) : ''].filter(Boolean).join(' · ')} aria-label={o.name ?? pt('Similar image')} className="grid w-full gap-1 rounded-md text-start text-[0.7rem] text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40">
+                <button type="button" onClick={() => onOpen(o.id)} title={[o.name, pixels(o), o.bytes ? size(o.bytes) : ''].filter(Boolean).join(' · ')} aria-label={o.name ?? pt('Similar image')} className="grid w-full gap-1 rounded-md text-start text-2xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60">
                   <Thumb asset={{ kind: asset.kind, thumb: o.thumb }} className="aspect-square w-full rounded-md border" />
                   <span className="tnum truncate">{o.same ? pt('Same file') : pixels(o)}</span>
                 </button>
@@ -490,7 +490,7 @@ function Details({ asset, docked, languages, ai, advance, knownTags, onClose, on
 function Fold({ title, summary, icon, open = false, children }: { title: string; summary?: string; icon?: React.ReactNode; open?: boolean; children: React.ReactNode }) {
   return (
     <details className="group/fold border-t pt-3" open={open}>
-      <summary className="flex cursor-pointer list-none items-center gap-2 text-[0.8125rem] font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-ui font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
         {icon}
         <span className="min-w-0 flex-1">{title}{summary && <span className="block truncate font-normal text-foreground group-open/fold:hidden">{summary}</span>}</span>
         <ChevronDown className="size-4 shrink-0 transition-transform group-open/fold:rotate-180" />

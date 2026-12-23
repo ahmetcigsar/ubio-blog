@@ -4,15 +4,15 @@ import { cn } from "@/lib/utils"
 import { Slot } from "radix-ui"
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 touch-manipulation items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,box-shadow,scale,opacity] outline-none active:scale-[0.98] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 touch-manipulation items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,box-shadow,scale,opacity] outline-none active:scale-[0.98] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary font-semibold text-primary-foreground shadow-primary hover:bg-[color-mix(in_srgb,var(--primary)_90%,var(--foreground))]",
+        default: "bg-primary font-semibold text-primary-foreground shadow-primary hover:bg-[color-mix(in_srgb,var(--action)_88%,black)]",
         destructive:
-          "bg-destructive font-semibold text-white shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/70 dark:focus-visible:ring-destructive/40",
+          "bg-destructive font-semibold text-white shadow-xs hover:bg-[color-mix(in_srgb,var(--destructive-fill)_88%,black)] focus-visible:ring-destructive/40",
         outline:
-          "border border-input bg-card shadow-xs hover:border-[color-mix(in_srgb,var(--primary)_32%,var(--input))] hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:hover:bg-input/50",
+          "border border-input bg-card shadow-xs hover:border-[color-mix(in_srgb,var(--primary)_32%,var(--input))] hover:bg-accent hover:text-accent-foreground",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:
@@ -22,11 +22,11 @@ const buttonVariants = cva(
       size: {
         default: "h-9 px-4 py-2 has-[>svg]:px-3 pointer-coarse:h-10",
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 pointer-coarse:h-9",
+        sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 pointer-coarse:h-10",
         lg: "h-10 rounded-md px-6 has-[>svg]:px-4 pointer-coarse:h-11",
         icon: "size-9 pointer-coarse:size-10",
         "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-8 pointer-coarse:size-9",
+        "icon-sm": "size-8 pointer-coarse:size-10",
         "icon-lg": "size-10",
       },
     },

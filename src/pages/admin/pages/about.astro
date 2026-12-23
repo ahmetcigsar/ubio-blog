@@ -44,7 +44,7 @@ const saved = Astro.url.searchParams.has('saved') && !error;
     {saved && <p class="notice" role="status">{pt('Saved.')}</p>}
     {error && <p class="notice error" role="alert">{error}</p>}
     <form method="post" enctype="multipart/form-data" class="grid gap-6 rounded-2xl border bg-card p-5 shadow-tile sm:p-6">
-      <div class="rounded-xl border">
+      <div class="rounded-lg border">
         <ImageField
           name="image"
           title={pt('Portrait')}
@@ -62,7 +62,7 @@ const saved = Astro.url.searchParams.has('saved') && !error;
             <div class="field">
               <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium">{pt('Text{l}', { l: lang(l) })}</span><button type="button" class="btn ghost small" data-preview={`body_${l.code}`} aria-pressed="false">{pt('Preview')}</button></div>
               <MarkdownField client:visible id={`body_${l.code}-alan`} name={`body_${l.code}`} value={about[l.code]?.page.body ?? ''} locale={l.code} dir={l.dir} minHeight="18rem" />
-              <div class="yazi-onizleme rounded-xl border px-5 py-4" data-preview-of={`body_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
+              <div class="yazi-onizleme rounded-lg border px-5 py-4" data-preview-of={`body_${l.code}`} lang={l.code} dir={l.dir} hidden></div>
             </div>
           </div>
         ))}

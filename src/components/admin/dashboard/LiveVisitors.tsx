@@ -11,7 +11,7 @@ const EVERY_MS = 5_000;
 /**
  * Şu anda sitede olanlar, Google Analytics'in anlık görünümü gibi: sayı, cihaz, son 30 dakikanın dakika dakika
  * çizelgesi, hangi sayfalarda oldukları, nereden ve hangi ülkeden geldikleri. Sekme öndeyken beş saniyede bir tazelenir.
- * `compact`: Özet sayfasındaki kısa hâli (sayı, çizelge ve en kalabalık üç sayfa; ayrıntısı İstatistikler'de).
+ * `compact`: Özet sayfasındaki kısa hâli (sayı, çizelge ve en kalabalık üç sayfa; ayrıntısı İstatistikler'de); kimse yokken tek satır.
  */
 export default function LiveVisitors({ initial, className, compact = false }: { initial: Live; className?: string; compact?: boolean }) {
   const [live, setLive] = useState(initial);
@@ -53,14 +53,14 @@ export default function LiveVisitors({ initial, className, compact = false }: { 
   const title = (
     <div className="flex items-center gap-2">
       <span className="relative grid size-4 place-items-center" aria-hidden="true">
-        {on && <span className="absolute size-2.5 rounded-full bg-read/50 motion-safe:animate-ping" />}
+        {on && <span className="absolute size-2.5 rounded-full bg-read/40 motion-safe:animate-ping" />}
         <span className={cn('size-2 rounded-full', on ? 'bg-read' : 'bg-muted-foreground/40')} />
       </span>
       <h2 id={compact ? 'h-anlik-ozet' : 'h-anlik'} className={cn('text-sm', compact ? 'font-medium text-muted-foreground' : 'font-semibold')}>{pt('On the site right now')}</h2>
     </div>
   );
   const count = (
-    <p className={cn('tnum leading-none font-bold tracking-tight [font-stretch:88%]', compact ? 'mt-3 text-[2.5rem]' : 'mt-4 text-5xl')}>
+    <p className={cn('tnum leading-none font-bold tracking-tight [font-stretch:88%]', compact ? 'mt-3 text-4xl' : 'mt-4 text-5xl')}>
       {n(live.total)}<span className="sr-only"> {pt('{n|visitor|visitors}', { n: live.total })}</span>
     </p>
   );
@@ -85,6 +85,18 @@ export default function LiveVisitors({ initial, className, compact = false }: { 
       </ol>
     );
 
+  // Özet'te kimse yokken kart tek satırdır: boş bir çizelge yer kaplamaz.
+  if (compact && live.total === 0)
+    return (
+      <section className={cn('flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border bg-card px-4 py-1 shadow-tile sm:px-5', className)} aria-labelledby="h-anlik-ozet">
+        {title}
+        <span className="tnum text-sm font-semibold">0<span className="sr-only"> {pt('{n|visitor|visitors}', { n: 0 })}</span></span>
+        {live.recent > 0 && <span className="text-ui text-muted-foreground max-sm:hidden">{pt('Last 30 minutes')} <b className="tnum font-semibold text-foreground">{n(live.recent)}</b></span>}
+        {stale && <span className="text-xs text-destructive" role="status">{stale}</span>}
+        <a href={adm('/stats#h-anlik')} className="ms-auto inline-flex min-h-11 items-center gap-1 text-ui text-muted-foreground no-underline hover:text-foreground">{pt('Statistics')} <ArrowUpRight className="size-3.5" aria-hidden="true" /></a>
+      </section>
+    );
+
   if (compact)
     return (
       <section className={cn('grid min-w-0 gap-4 rounded-2xl border bg-card p-4 shadow-tile sm:p-5 lg:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_minmax(0,18rem)] lg:gap-6', className)} aria-labelledby="h-anlik-ozet">
@@ -96,7 +108,7 @@ export default function LiveVisitors({ initial, className, compact = false }: { 
         <Minutes live={live} n={n} />
         <div className="flex min-w-0 flex-col">
           <div className="-mt-1 mb-1 flex items-center">
-            <a href={adm('/stats#h-anlik')} className="-my-2 ms-auto inline-flex min-h-11 items-center gap-1 text-[0.8125rem] text-muted-foreground no-underline hover:text-foreground">{pt('Statistics')} <ArrowUpRight className="size-3.5" aria-hidden="true" /></a>
+            <a href={adm('/stats#h-anlik')} className="-my-2 ms-auto inline-flex min-h-11 items-center gap-1 text-ui text-muted-foreground no-underline hover:text-foreground">{pt('Statistics')} <ArrowUpRight className="size-3.5" aria-hidden="true" /></a>
           </div>
           {pages(3)}
           {stale && <p className="mt-2 text-xs text-destructive" role="status">{stale}</p>}

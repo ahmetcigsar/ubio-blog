@@ -1,6 +1,13 @@
 /* Giriş sayfası (Görünüm → Giriş sayfası): ortak kart, dört tasarım (leaves, mosaic, plain, photo) ve tek renk seçimi.
    Yalnızca giriş sayfası ve paneldeki önizlemesi yükler. */
 
+/* Giriş sayfası sitenin vitrinidir: bölüm renkleri panelin okunaklı tonları değil, markanın canlı renkleridir. */
+.giris {
+  --write: #3654f5; --watch: #d4175f; --read: #037f5d; --listen: #7a35ea; --signal: #0a7ea6; --sun: #996600;
+  --write-fill: var(--write); --watch-fill: var(--watch); --read-fill: var(--read); --listen-fill: var(--listen);
+}
+.dark .giris { --write: #8298ff; --watch: #ff5c9b; --read: #36e2b1; --listen: #b787ff; --signal: #4ad8ff; --sun: #ffcf5a; }
+
 /* --- Dört yaprak ---
    Zemin iki temada da mürekkeptir; açık temada yapraklar dolu renk ve çizimler mürekkep, koyu temada tersi. */
 .giris { --ara: 0.625rem; --dis: 4.5rem; --ic: 1rem; --kose: 1.75rem; position: relative; background: var(--sidebar); }
@@ -44,9 +51,9 @@
 
 /* Haneler: harf aralığı her rakamı kendi bölmesinin ortasına oturtur. Son rakamın aralığı taşmasın diye alan bir
    hane geniştir, fazlası kutunun dışında kalır. */
-.haneler { container-type: inline-size; position: relative; height: 3.75rem; overflow: hidden; border: 1px solid var(--input); border-radius: 0.75rem; background: var(--card); transition: border-color 0.15s, box-shadow 0.15s; }
+.haneler { container-type: inline-size; position: relative; height: 3.75rem; overflow: hidden; border: 1px solid var(--field); border-radius: 0.75rem; background: var(--card); transition: border-color 0.15s, box-shadow 0.15s; }
 .haneler::after { content: ''; position: absolute; inset: 0.75rem 2px 0.75rem 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 calc(100cqi / var(--n) - 1px), var(--border) 0 calc(100cqi / var(--n))); }
-.haneler:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 20%, transparent); }
+.haneler:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 60%, transparent); }
 .haneler:has([aria-invalid='true']) { border-color: var(--destructive); }
 .haneler input { --h: calc(100cqi / var(--n)); display: block; width: calc(100% + var(--h)); height: 100%; border: 0; outline: 0; background: none; padding: 0 0 0 calc((var(--h) - 1ch) / 2); font-family: var(--font-mono); font-size: 1.5rem; font-weight: 600; letter-spacing: calc(var(--h) - 1ch); }
 
@@ -171,7 +178,8 @@
 .giris[data-ton='custom'] { --ozel: var(--ozel-acik); --primary: var(--ozel); }
 .dark .giris[data-ton='custom'], .giris[data-ton='custom'] .murekkep { --ozel: var(--ozel-koyu); }
 .ton-ozel { --ton: var(--ozel); }
-.giris[data-ton] { --ring: var(--primary); --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 6px 14px -8px var(--primary); }
+.dark .giris[data-ton] { --primary-foreground: #0a0c16; }
+.giris[data-ton] { --action: var(--primary); --ring: var(--primary); --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 6px 14px -8px var(--primary); }
 .giris[data-ton] .imza i { background: var(--primary); }
 
 /* --- Paneldeki önizleme: her parça kendi ayarını açar. Çerçeve küçültülerek gösterildiği için çizgiler kalındır. --- */

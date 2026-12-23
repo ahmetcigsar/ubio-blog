@@ -15,7 +15,7 @@ export interface Check {
 }
 
 const ICON = { good: CircleCheck, warn: CircleAlert, info: Info };
-const COLOR = { good: 'var(--read)', warn: 'var(--caution)', info: 'var(--muted-foreground)' };
+const COLOR = { good: 'var(--success)', warn: 'var(--caution)', info: 'var(--muted-foreground)' };
 
 /** Yayımlamadan önceki son bakış (Gutenberg'in "Yayımlamaya hazır mısınız?" adımı): ne zaman, kime duyurulacak,
  *  eksik çeviri, kapak, SEO. Uyarılar yayımlamayı engellemez; yalnızca gözden kaçmasın diye gösterilir. */

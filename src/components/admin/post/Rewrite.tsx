@@ -38,16 +38,16 @@ export function Rewrite({ state, onApply, onRetry, onClose }: {
         ) : state?.error ? (
           <p className="py-6 text-sm text-destructive" role="alert">{state.error}</p>
         ) : same ? (
-          <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">{pt('Nothing to change was found.')}</p>
+          <p className="rounded-lg border bg-muted/50 p-3 text-sm text-muted-foreground">{pt('Nothing to change was found.')}</p>
         ) : (
           <>
             <div className="max-h-[55dvh] overflow-y-auto rounded-lg border text-sm leading-relaxed">
               {lines.map((l, i) => (
-                <div key={i} className={cn('px-3 py-0.5 whitespace-pre-wrap break-words', l.kind === 'add' && 'bg-[color:var(--read)]/12', l.kind === 'del' && 'bg-destructive/10')}>
+                <div key={i} className={cn('px-3 py-0.5 whitespace-pre-wrap break-words', l.kind === 'add' && 'bg-success/10', l.kind === 'del' && 'bg-destructive/10')}>
                   <span className="me-2 inline-block w-3 text-muted-foreground select-none" aria-hidden="true">{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}</span>
                   <span className="sr-only">{l.kind === 'add' ? pt('added: ') : l.kind === 'del' ? pt('removed: ') : ''}</span>
                   {l.parts
-                    ? l.parts.map((p, k) => <span key={k} className={cn(p.changed && (l.kind === 'add' ? 'rounded-sm bg-[color:var(--read)]/30' : 'rounded-sm bg-destructive/25 line-through'))}>{p.text}</span>)
+                    ? l.parts.map((p, k) => <span key={k} className={cn(p.changed && (l.kind === 'add' ? 'rounded-sm bg-success/20' : 'rounded-sm bg-destructive/20 line-through'))}>{p.text}</span>)
                     : l.text || ' '}
                 </div>
               ))}

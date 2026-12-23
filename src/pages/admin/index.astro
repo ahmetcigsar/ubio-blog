@@ -4,17 +4,18 @@ import { adm } from '../../lib/admin-path';
 import { greetingNow } from '../../lib/greeting';
 import { timeZone } from '../../lib/time';
 /**
- * Özet: karşılama ve hızlı eylemler, şu anda sitede olanlar (anlık), son 7 günün rakamları (görüntüleme, en çok okunan sayfalar, "Bir bakışta"),
- * sonra yapılacaklar (gelen kutusu ve kritik sorunlar, satır içi işlemlerle). Her şey tek sütundur.
+ * Özet: karşılama ve hızlı eylemler, sonra ilgi bekleyenler (yarım kalan taslak, gelen kutusu ve kritik sorunlar; satır içi
+ * işlemlerle), en altta rakamlar: şu anda sitede olanlar ve son 7 gün. Bekleyen iş her zaman rakamlardan önce gelir.
  * Küçük bakım uyarıları ve kurulum adımları Sistem sayfasındadır.
  * Ayrıntılı rakamlar İstatistikler sayfasındadır (bkz. lib/server/dashboard.ts).
  */
+import { ArrowRight, PenLine } from 'lucide-react';
 import Admin from '../../layouts/Admin.astro';
 import { formatDate } from '../../lib/format';
 import { getSettings, siteName } from '../../lib/server/content';
 import { inboxCounts, listInbox } from '../../lib/server/inbox';
 import { siteMode, type SiteMode } from '../../lib/server/site-settings';
-import { health, overview, pageNamer, pageTable } from '../../lib/server/dashboard';
+import { health, latestDraft, overview, pageNamer, pageTable } from '../../lib/server/dashboard';
 import TodoCard, { type TodoItem } from '../../components/admin/dashboard/TodoCard';
 import Hero from '../../components/admin/dashboard/Hero.astro';
 import Stats from '../../components/admin/dashboard/Stats.astro';
@@ -39,9 +40,9 @@ const firstName = siteName().split(' ')[0];
 const mode = siteMode();
 const hasPassword = Boolean(settings.sitePassword);
 const MODES: { key: SiteMode; label: string; hint: string; tone: string }[] = [
-  { key: 'open', label: pt('Open ##status'), hint: pt('Everyone can see the site.'), tone: 'read' },
+  { key: 'open', label: pt('Open ##status'), hint: pt('Everyone can see the site.'), tone: 'success' },
   { key: 'maintenance', label: pt('In maintenance'), hint: pt('Visitors see the maintenance page.'), tone: 'caution' },
-  { key: 'password', label: pt('Password protected'), hint: hasPassword ? pt('Only people who know the password can enter.') : pt('Set a password under Site → Publishing first.'), tone: 'signal' },
+  { key: 'password', label: pt('Password protected'), hint: hasPassword ? pt('Only people who know the password can enter.') : pt('Set a password under Site → Publishing first.'), tone: 'listen' },
 ];
 const currentMode = MODES.find((m) => m.key === mode)!;
 
@@ -59,27 +60,40 @@ const todo: TodoItem[] = listInbox({ view: 'todo', limit: 10 }).items.map((i) =>
 const issues = health();
 const critical = issues.filter((i) => i.tone === 'destructive').map(({ key, label, n, href }) => ({ key, label, n, href }));
 
+// Yarım kalan taslak: son 30 günde üstünde çalışılan en yeni taslak.
+const draft = latestDraft();
 const stats = overview();
 const today = new Intl.DateTimeFormat(panelTag(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: timeZone() }).format(now);
 ---
 <Admin title={pt('{greeting}, {name}', { greeting, name: firstName })} current="ozet" bare>
-  <div class="grid gap-4 pt-4 lg:pt-6">
+  <div class="grid gap-3 pt-3 sm:gap-4 sm:pt-4 lg:pt-6">
   <Hero greeting={pt('{greeting}, {name}', { greeting, name: firstName })} today={today.charAt(0).toLocaleUpperCase(panelTag()) + today.slice(1)}>
   <button slot="status" type="button" popovertarget="durum-sayfasi" data-durum-dugmesi
-    class="inline-flex h-8 items-center gap-2 rounded-full border bg-card px-3 text-[0.8125rem] font-medium text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/60 pointer-coarse:h-10"
+    class="inline-flex h-8 items-center gap-2 rounded-full border bg-card px-3 text-ui font-medium text-foreground outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/60 pointer-coarse:h-10"
     aria-label={pt('Site status: {label}. Change', { label: currentMode.label })}>
     <span class="relative grid size-2.5 place-items-center" aria-hidden="true">
-      <span data-durum-nokta class="size-2.5 rounded-full" style={`background: var(--${currentMode.tone})`}></span>
+      <span data-durum-nokta class="size-2.5 rounded-full" style={`background: var(--${currentMode.tone}-fill)`}></span>
     </span>
     <span data-durum-ad>{pt('Site {v1}', { v1: currentMode.label.toLocaleLowerCase(panelTag()) })}</span>
   </button>
   </Hero>
 
+  {draft && (
+    <a href={adm(`/posts/${draft.id}`)} class="group flex min-w-0 items-center gap-3 rounded-2xl border bg-card p-3 text-foreground no-underline shadow-tile outline-none transition-colors hover:border-primary/40 focus-visible:ring-[3px] focus-visible:ring-ring/60 sm:px-5 sm:py-4">
+      <span class="ikon-kutu ton-write size-10 rounded-lg"><PenLine /></span>
+      <span class="min-w-0 flex-1">
+        <span class="block text-xs text-muted-foreground">{pt('Continue where you left off')} · {ago(draft.updatedAt)}</span>
+        <span class="block truncate font-medium">{draft.title}</span>
+      </span>
+      <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5" />
+    </a>
+  )}
+
+  <TodoCard client:load items={todo} total={counts.open} issues={critical} />
+
   <LiveVisitors client:load compact initial={liveVisitors()} />
 
   <Stats data={stats} pages={pageTable(7, pageNamer(), 4)} />
-
-  <TodoCard client:load items={todo} total={counts.open} issues={critical} />
 
   </div>
 
@@ -91,9 +105,9 @@ const today = new Intl.DateTimeFormat(panelTag(), { weekday: 'long', day: 'numer
       {MODES.map((m) => {
         const off = m.key === 'password' && !hasPassword;
         return (
-          <label class:list={['flex min-h-14 items-center gap-3 rounded-xl border px-3 py-2.5 has-checked:border-ring has-checked:bg-accent', off ? 'opacity-60' : 'cursor-pointer hover:bg-accent']}>
+          <label class:list={['flex min-h-14 items-center gap-3 rounded-lg border px-3 py-2.5 has-checked:border-ring has-checked:bg-accent', off ? 'opacity-60' : 'cursor-pointer hover:bg-accent']}>
             <input type="radio" name="mode" value={m.key} checked={m.key === mode} disabled={off} class="sr-only" data-ton={m.tone} data-ad={m.label} />
-            <span class="size-2.5 shrink-0 rounded-full" style={`background: var(--${m.tone})`} aria-hidden="true"></span>
+            <span class="size-2.5 shrink-0 rounded-full" style={`background: var(--${m.tone}-fill)`} aria-hidden="true"></span>
             <span class="min-w-0 flex-1">
               <span class="block text-sm font-medium">{m.label}</span>
               <span class="block text-xs text-muted-foreground">{m.hint}</span>
@@ -124,7 +138,7 @@ const today = new Intl.DateTimeFormat(panelTag(), { weekday: 'long', day: 'numer
         saved = input;
         const label = input.dataset.ad!;
         button.querySelector<HTMLElement>('[data-durum-ad]')!.textContent = pt('Site {v1}', { v1: label.toLocaleLowerCase(panelTag()) });
-        button.querySelector<HTMLElement>('[data-durum-nokta]')!.style.background = `var(--${input.dataset.ton})`;
+        button.querySelector<HTMLElement>('[data-durum-nokta]')!.style.background = `var(--${input.dataset.ton}-fill)`;
         button.setAttribute('aria-label', pt('Site status: {label}. Change', { label: label ?? '' }));
         setTimeout(() => sheet.hidePopover(), 250);
       } catch (err) {

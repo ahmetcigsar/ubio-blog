@@ -21,6 +21,26 @@ interface Entry { id: string; group: string; label: string; hint?: string; hayst
 const norm = (s: string) =>
   s.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '');
 
+/** Son açılanlar bu tarayıcıda durur; yalnızca kayıt kimlikleri saklanır, başlıklar açılınca sunucudan gelir. */
+const RECENT = 'yonetim-son';
+const RECENT_MAX = 8;
+function recentIds(): string[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(RECENT) ?? '[]');
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+/** Açık sayfanın paletteki kimliği: yazı, sayfa ya da menüdeki bir bölüm. Özet her zaman bir dokunuş uzakta olduğu için yazılmaz. */
+function pageId(off: ModuleKey[]): string | null {
+  const here = location.pathname.replace(/\/$/, '');
+  const kind = here.match(/\/(posts|pages)\/(\d+)$/);
+  if (kind) return `${kind[1] === 'posts' ? 'post' : 'page'}-${kind[2]}`;
+  const item = nav(off).flatMap((g) => g.items).find((n) => n.href === here && n.href !== adm('/'));
+  return item ? `nav-${item.key}` : null;
+}
+
 const go = (href: string) => () => { location.href = href; };
 
 function score(e: Entry, q: string) {
@@ -61,6 +81,15 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
       document.removeEventListener('click', onClick);
     };
   }, []);
+
+  // Bu sayfa son açılanların başına yazılır; palette o an açık olan sayfa gösterilmez.
+  const [recent, setRecent] = useState<string[]>([]);
+  useEffect(() => {
+    const now = pageId(off);
+    const rest = recentIds().filter((x) => x !== now);
+    setRecent(rest);
+    if (now) localStorage.setItem(RECENT, JSON.stringify([now, ...rest].slice(0, RECENT_MAX)));
+  }, [off]);
 
   useEffect(() => {
     if (!open || index) return;
@@ -113,7 +142,7 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
     return list;
   }, [index, create, off]);
 
-  // Arama boşken yalnızca sayfalar, eylemler ve son birkaç içerik görünür; yüzlerce yazı listeyi boğmasın.
+  // Arama boşken menü yinelenmez: son açılanlar, ekleme eylemleri ve son birkaç yazı görünür.
   const groups = useMemo(() => {
     const q = norm(query.trim());
     const out = new Map<string, Entry[]>();
@@ -128,7 +157,13 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
       arr.push(e);
       out.set(e.group, arr);
     }
-    const order = q ? [pt('Posts'), pt('Site pages'), pt('Downloads'), pt('Pages'), pt('Settings'), pt('Add'), pt('Other')] : [pt('Pages'), pt('Add'), pt('Posts'), pt('Other')];
+    const last = recent.map((id) => entries.find((e) => e.id === id)).filter((e): e is Entry => e !== undefined).slice(0, 5);
+    if (!q && last.length) {
+      out.set(pt('Recently opened'), last);
+      // Aynı yazı iki kümede birden durmaz.
+      out.set(pt('Posts'), (out.get(pt('Posts')) ?? []).filter((e) => !last.includes(e)));
+    }
+    const order = q ? [pt('Posts'), pt('Site pages'), pt('Downloads'), pt('Pages'), pt('Settings'), pt('Add'), pt('Other')] : [pt('Recently opened'), pt('Add'), pt('Posts'), pt('Other')];
     const text = query.trim();
     // Aranan şey sitede yoksa buradan eklenebilir: yazılan ad ekleme kutusuna taşınır.
     if (text.length > 1)
@@ -137,7 +172,7 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
         ...(out.get(pt('Add')) ?? []),
       ]);
     return order.filter((g) => out.get(g)?.length).map((g) => [g, out.get(g)!] as const);
-  }, [entries, query]);
+  }, [entries, query, recent]);
 
   const run = (e: Entry) => {
     onOpenChange(false);
@@ -146,7 +181,7 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="top-[12dvh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl">
+      <DialogContent showCloseButton={false} className="top-[12dvh] max-sm:top-2 max-sm:max-w-[calc(100%-1rem)] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl">
         <DialogTitle className="sr-only">{pt('Command palette')}</DialogTitle>
         <DialogDescription className="sr-only">{pt('Search for a page, action or post.')}</DialogDescription>
         <CommandPrimitive shouldFilter={false} loop className="flex flex-col" label={pt('Command palette')}>
@@ -156,7 +191,7 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
               value={query}
               onValueChange={setQuery}
               placeholder={pt('Search or type a command…')}
-              className="h-full flex-1 bg-transparent text-[0.9375rem] outline-none placeholder:text-muted-foreground"
+              className="h-full flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
             />
             <Kbd>esc</Kbd>
           </div>
@@ -164,6 +199,12 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
             <CommandPrimitive.Empty className="py-10 text-center text-sm text-muted-foreground">
               {failed ? pt('The content index could not be loaded.') : pt('No results.')}
             </CommandPrimitive.Empty>
+            {open && !index && !failed && !query && (
+              <div className="grid gap-3 px-2.5 py-3" role="status">
+                <span className="sr-only">{pt('Loading…')}</span>
+                {[0, 1, 2].map((i) => <span key={i} className="iskelet h-5" />)}
+              </div>
+            )}
             {groups.map(([name, items]) => (
               <CommandPrimitive.Group
                 key={name}
@@ -176,7 +217,7 @@ export default function CommandPalette({ create, off = NONE }: { create: CreateI
                     value={e.id}
                     onSelect={() => run(e)}
                     className={cn(
-                      'flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-sm select-none',
+                      'flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-sm select-none pointer-coarse:min-h-11',
                       'data-[selected=true]:bg-accent [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground',
                     )}
                   >

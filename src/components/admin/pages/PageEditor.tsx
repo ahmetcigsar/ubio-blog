@@ -1,6 +1,6 @@
 import { panelTag, pt } from '@/lib/pt';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, Check as CheckIcon, Columns2, ExternalLink, Eye, Languages, Loader2, PanelRight, PenLine, RotateCcw, SlidersHorizontal, Trash2, WandSparkles } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check as CheckIcon, Columns2, ExternalLink, Languages, Loader2, PanelRight, PenLine, RotateCcw, Trash2, WandSparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PageSnapshot } from '@/lib/server/page-admin';
 import type { LinkIssue } from '@/lib/server/link-check';
@@ -17,6 +17,7 @@ import { analyzeSeo, scoreTone } from '@/lib/seo-analysis';
 import { cn } from '@/lib/utils';
 import { adm } from '../../../lib/admin-path';
 import { timeZone } from '../../../lib/time';
+import { EditorSettings, EditorSwitch } from '../EditorSettings';
 import { LocaleTabs, type AdminLanguage } from '../LocaleTabs';
 import { aiRequest } from '../post/ai';
 import { emptyAltImages, emptyHeadings, importMarkdown, replaceLinkTarget, revealCaret } from '../post/editing';
@@ -122,7 +123,9 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
   const [mode, setMode] = useState<Mode>('write');
   const [showSettings, setShowSettings] = useState(true);
   const [tab, setTab] = useState<PageTab>('sayfa');
-  const [narrowView, setNarrowView] = useState<'write' | 'preview' | 'settings'>('write');
+  const [narrowView, setNarrowView] = useState<'write' | 'preview'>('write');
+  // Dar ekranda alttan açılan ayarlar.
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [upload, setUpload] = useState<{ file: File; purpose: 'body' | 'cover'; insert?: (md: string) => void } | null>(null);
   const [library, setLibrary] = useState<{ purpose: 'body' | 'cover'; insert?: (md: string) => void } | null>(null);
   const [blocks, setBlocks] = useState<{ insert: (md: string) => void } | null>(null);
@@ -430,6 +433,9 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
     return () => ctrl.abort();
   }, [checking, codes, id]);
   const jumpTo = (l: Locale, offset: number, openImage = false) => {
+    // Dar ekranda ayarlar metnin üstünü örter ve kapanırken odağı geri alır: önce kapanması beklenir.
+    const wait = settingsOpen ? 250 : 60;
+    setSettingsOpen(false);
     setNarrowView('write');
     if (mode === 'translate') changeMode('write');
     setLocale(l);
@@ -440,7 +446,7 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
       el.setSelectionRange(offset, offset);
       revealCaret(el, offset, true);
       if (openImage) el.dispatchEvent(new CustomEvent('gorsel-ayarlari', { detail: { offset } }));
-    }, 60);
+    }, wait);
   };
   const fixLink = (from: string, to: string) => setState((s) => ({ ...s, drafts: Object.fromEntries(codes.map((l) => { const d = s.drafts[l] ?? EMPTY; return [l, { ...d, body: replaceLinkTarget(d.body, from, to, seo.origin) }]; })) }));
   const checks = useMemo<Check[]>(() => {
@@ -486,8 +492,8 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
     : !published
       ? { label: id ? pt('Draft') : pt('New'), tone: 'var(--muted-foreground)' }
       : scheduled
-        ? { label: pt('Scheduled · {savedPublishedAt}', { savedPublishedAt: dateText(saved.publishedAt, false) }), tone: 'var(--signal)' }
-        : { label: pt('Published'), tone: 'var(--read)' };
+        ? { label: pt('Scheduled · {savedPublishedAt}', { savedPublishedAt: dateText(saved.publishedAt, false) }), tone: 'var(--info)' }
+        : { label: pt('Published'), tone: 'var(--success)' };
   const indicator = trashed ? pt('Restore it to edit')
     : saving ? pt('Saving…')
       : error ? pt('Not saved')
@@ -496,7 +502,7 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
   const target = locale !== source ? locale : (codes.find((l) => l !== source) ?? locale);
   const stale = (l: Locale) => saved.stale.includes(l);
   const staleNote = (l: Locale) => stale(l) && l !== defaultLocale() && (
-    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[color:var(--caution)]/40 bg-[color:var(--caution)]/8 px-3 py-2 text-sm" role="status">
+    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border ton-caution kutu-ton px-3 py-2 text-sm" role="status">
       <span className="min-w-0 flex-1">{pt('The {src} text changed after this translation; review the translation.', { src: nameOf(defaultLocale()) })}</span>
       {mode !== 'translate' && <Button size="sm" variant="ghost" onClick={() => { setSource(defaultLocale()); setLocale(l); changeMode('translate'); }}>{pt('Open side by side')}</Button>}
       {translateButton(defaultLocale(), l)}
@@ -528,7 +534,7 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
     { value: 'split' as const, label: <><Columns2 className="size-3.5" /><span className={cn(wide && 'lg:max-xl:sr-only')}>{pt('Preview')}</span></> },
     ...(codes.length > 1 ? [{ value: 'translate' as const, label: <><Languages className="size-3.5" /><span className={cn(wide && 'lg:max-xl:sr-only')}>{pt('Translation')}</span></> }] : []),
   ];
-  const notice = 'mb-5 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm';
+  const notice = 'mb-5 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm';
   const texts = useMemo(() => Object.fromEntries(codes.map((l) => {
     const d = state.drafts[l] ?? EMPTY;
     return [l, { title: d.title, body: d.body, excerpt: d.excerpt, tags: '', series: '', seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword } satisfies Current];
@@ -536,7 +542,7 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
 
   return (
     <>
-      <div className="sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-8 lg:px-8">
+      <div className="sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur-md sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-8 lg:px-8">
         <a href={adm('/pages')} className="-ms-1.5 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:ms-0 sm:size-8" aria-label={pt('Back to pages')} title={pt('Pages')}><ArrowLeft className="size-4" /></a>
         <span className="flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium max-[419px]:size-6 max-[419px]:justify-center max-[419px]:p-0" style={{ color: badge.tone }} title={badge.label}>
           <span className="size-1.5 rounded-full max-[419px]:size-2" style={{ background: badge.tone }} />
@@ -549,7 +555,7 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
           <span className="sr-only sm:not-sr-only sm:truncate">{saving && <Loader2 className="me-1 inline size-3 animate-spin" />}{indicator}</span>
         </span>
         <div className="ms-auto flex shrink-0 items-center gap-1.5">
-          {hasText(cur) && <span className="contents max-[359px]:hidden"><ScoreBadge score={report.score} onClick={() => { setShowSettings(true); setTab('seo'); setNarrowView('settings'); }} /></span>}
+          {hasText(cur) && <span className="contents max-[359px]:hidden"><ScoreBadge score={report.score} onClick={() => { setShowSettings(true); setTab('seo'); setSettingsOpen(true); }} /></span>}
           <div className="me-1 hidden lg:block"><Segmented label={pt('View')} value={mode} onChange={changeMode} options={views(true)} /></div>
           <Button variant="ghost" size="icon-sm" className={cn('hidden lg:inline-flex', showSettings && 'bg-accent')} onClick={() => setShowSettings((v) => !v)} aria-pressed={showSettings} aria-label={pt('Settings panel')} title={pt('Settings panel')}><PanelRight /></Button>
           {id && !trashed && savedPath && (
@@ -569,7 +575,7 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
       </div>
 
       {trashed && (
-        <div className={cn(notice, 'border-destructive/40 bg-destructive/8')} role="alert">
+        <div className={cn(notice, 'ton-destructive kutu-ton')} role="alert">
           <Trash2 className="size-4 shrink-0 text-destructive" />
           <span className="flex-1">{pt('This page is in the trash and is not shown on the site. It will be permanently deleted on {date}.', { date: new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'long' }).format(new Date(new Date(initial.deletedAt!).getTime() + trashDays * 86_400_000)) })}</span>
           <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setAsk('purge')}>{pt('Delete permanently')}</Button>
@@ -577,23 +583,23 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
         </div>
       )}
       {signedOut && (
-        <div className={cn(notice, 'border-destructive/40 bg-destructive/8')} role="alert">
+        <div className={cn(notice, 'ton-destructive kutu-ton')} role="alert">
           <span className="flex-1">{pt('Your session has ended. What you wrote is kept in this browser; sign in from a new tab, then save here.')}</span>
           <Button size="sm" variant="outline" asChild><a href={adm('/login')} target="_blank" rel="noopener">{pt('Sign in')}</a></Button>
           <Button size="sm" onClick={() => save({ manual: true })} disabled={saving}>{pt('Try again')}</Button>
         </div>
       )}
       {conflict && (
-        <div className={cn(notice, 'border-destructive/40 bg-destructive/8')} role="alert">
+        <div className={cn(notice, 'ton-destructive kutu-ton')} role="alert">
           <span className="flex-1">{pt('This page was changed in another tab or on another device. Refresh to see that version (the text here is backed up in the browser), or overwrite it with the one here.')}</span>
           <Button size="sm" variant="outline" onClick={() => location.reload()}>{pt('Refresh the page')}</Button>
           <Button size="sm" onClick={() => save({ manual: true, force: true })} disabled={saving}>{pt('Overwrite')}</Button>
         </div>
       )}
-      {error && !conflict && !signedOut && <div className={cn(notice, 'border-destructive/40 bg-destructive/8')} role="alert">{error}</div>}
-      {warnings.map((w) => <div key={w} className={cn(notice, 'border-[color:var(--caution)]/40 bg-[color:var(--caution)]/8')} role="status">{w}</div>)}
+      {error && !conflict && !signedOut && <div className={cn(notice, 'ton-destructive kutu-ton')} role="alert">{error}</div>}
+      {warnings.map((w) => <div key={w} className={cn(notice, 'ton-caution kutu-ton')} role="status">{w}</div>)}
       {restore && !trashed && (
-        <div className={cn(notice, 'border-signal/40 bg-signal/8')}>
+        <div className={cn(notice, 'ton-info kutu-ton')}>
           <span className="flex-1">{restore.server ? pt('There are unpublished changes kept on {v1}.', { v1: clock(new Date(restore.at)) }) : pt('This browser has an unsaved version from {v1}.', { v1: clock(new Date(restore.at)) })}</span>
           <Button size="sm" variant="outline" onClick={() => {
             if (restore.server && id) void patch({ action: 'drop-autosave' }).catch(() => {});
@@ -607,23 +613,19 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
         </div>
       )}
 
-      <div className="mb-5 lg:hidden">
-        <Segmented label={pt('View')} value={narrowView} onChange={(v) => { setNarrowView(v); window.scrollTo({ top: 0 }); }} options={[
-          { value: 'write', label: <><PenLine className="size-3.5" />{pt('Write')}</> },
-          { value: 'preview', label: <><Eye className="size-3.5" />{pt('Preview')}</> },
-          { value: 'settings', label: <><SlidersHorizontal className="size-3.5" />{pt('Settings')}</> },
-        ]} />
-      </div>
-      {narrowView === 'preview' && <div className="lg:hidden">{preview(false)}</div>}
-
-      <div className={cn('grid gap-8', showSettings && 'lg:grid-cols-[minmax(0,1fr)_19rem]', trashed && 'pointer-events-none opacity-60')} inert={trashed || undefined}>
-        <div className={cn('min-w-0', narrowView !== 'write' && 'hidden lg:block')}>
+      <div className={cn('grid gap-8', showSettings && 'lg:grid-cols-[minmax(0,1fr)_19rem]')}>
+        <div className="min-w-0">
+          {/* Diller ile (dar ekranda) önizleme ve ayar düğmeleri tek satırdadır. */}
+          <div className={cn('mb-4 flex items-center gap-2 sm:mb-5 sm:gap-3', mode === 'translate' && 'lg:hidden')}>
+            {mode !== 'translate' && <div className="min-w-0 overflow-x-auto [scrollbar-width:none]"><LocaleTabs languages={languages} value={locale} onChange={setLocale} filled={filled} stale={stale} /></div>}
+            {mode !== 'translate' && !trashed && !filled(locale) && <div className="max-lg:hidden">{translateButton(codes.find((l) => l !== locale && filled(l)) ?? defaultLocale(), locale)}</div>}
+            <EditorSwitch preview={narrowView === 'preview'} onPreview={() => { setNarrowView((v) => (v === 'preview' ? 'write' : 'preview')); window.scrollTo({ top: 0 }); }} onSettings={() => setSettingsOpen(true)} disabled={trashed} />
+          </div>
+          {narrowView === 'preview' && <div className="lg:hidden">{preview(false)}</div>}
+          <div className={cn(narrowView === 'preview' && 'hidden lg:block', trashed && 'pointer-events-none opacity-60')} inert={trashed || undefined}>
           {mode !== 'translate' && (
             <>
-              <div className="mb-5 flex flex-wrap items-center gap-3">
-                <LocaleTabs languages={languages} value={locale} onChange={setLocale} filled={filled} stale={stale} />
-                {!filled(locale) && translateButton(codes.find((l) => l !== locale && filled(l)) ?? defaultLocale(), locale)}
-              </div>
+              {!filled(locale) && <div className="mb-4 empty:hidden lg:hidden">{translateButton(codes.find((l) => l !== locale && filled(l)) ?? defaultLocale(), locale)}</div>}
               {staleNote(locale)}
               {!hasText(cur) && !trashed && <PageTemplates onPick={applyTemplate} />}
             </>
@@ -648,10 +650,10 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
               </div>
             </div>
           )}
+          </div>
         </div>
 
-        <aside className={cn(narrowView === 'settings' ? 'block' : 'hidden', showSettings ? 'lg:block' : 'lg:hidden')} aria-label={pt('Page settings')}>
-          <div className="lg:sticky lg:top-[4.75rem] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto lg:pb-4">
+        <EditorSettings title={pt('Page settings')} open={settingsOpen} onClose={() => setSettingsOpen(false)} docked={showSettings} inert={trashed}>
             <PageSettings
               tab={tab} onTab={setTab} options={state} onOptions={setOptions} published={published} scheduledFor={scheduled ? dateText(saved.publishedAt, true) : undefined}
               onUnpublish={published ? () => setAsk('unpublish') : undefined}
@@ -664,8 +666,7 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
               onSuggest={ai ? () => loadSuggestions(locale) : undefined}
               seo={{ report, siteName: seo.names[locale] ?? '', host: seo.host, cardUrl: id && saved.paths[locale] ? `/og${saved.paths[locale]}.png?v=${encodeURIComponent(saved.updatedAt ?? '')}` : null, stale: dirty, titleTemplate: seo.titleTemplate, separator: seo.separator, linkPool: seo.linkPool, pageId: id, queries: seo.queries[locale] ?? [], rank: seo.rank[locale] ?? null, indexed: seo.indexed[locale] ?? null }}
             />
-          </div>
-        </aside>
+        </EditorSettings>
       </div>
 
       {id && (

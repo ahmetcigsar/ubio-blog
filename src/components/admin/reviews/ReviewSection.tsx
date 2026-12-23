@@ -33,8 +33,8 @@ const readUpdates = (raw: string | undefined): Update[] => {
 };
 const today = () => new Date().toISOString().slice(0, 10);
 
-const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
-const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+const label = 'text-ui font-medium text-muted-foreground';
 const area = cn(field, 'h-auto min-h-16 py-2 leading-relaxed [field-sizing:content]');
 const small = 'flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm hover:bg-accent disabled:pointer-events-none disabled:opacity-50';
 const NEW = 'new';
@@ -195,7 +195,7 @@ export function ReviewSection({ value, onChange, categories: initialCategories, 
                   <span className="min-w-0 truncate text-sm">{c.name}</span>
                   <span className="flex shrink-0 items-center gap-2">
                     <span className="tnum w-12 text-end text-xs text-muted-foreground">{value.scores[c.id] ? shown(value.scores[c.id]!) : ''}</span>
-                    {c.weight > 1 && <span className="tnum rounded bg-muted px-1 text-[0.6875rem] text-muted-foreground" title={pt('Weight in the average')}>×{c.weight}</span>}
+                    {c.weight > 1 && <span className="tnum rounded-sm bg-muted px-1 text-2xs text-muted-foreground" title={pt('Weight in the average')}>×{c.weight}</span>}
                     <Rating value={value.scores[c.id] ?? null} onChange={(v) => setScore(c.id, v)} scale={scale} whole={whole} label={c.name} />
                   </span>
                 </span>
@@ -266,7 +266,7 @@ export function ReviewSection({ value, onChange, categories: initialCategories, 
               <div key={i} className="grid gap-1.5 rounded-lg border px-2.5 py-2">
                 <span className="flex items-center gap-2">
                   <input type="date" value={u.date} max={today()} onChange={(e) => setUpdates(updates.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)))} aria-label={pt('Date')} className={cn(field, 'h-8 w-auto')} />
-                  <button type="button" onClick={() => setUpdates(updates.filter((_, j) => j !== i))} className="ms-auto rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={pt('Remove the note')}><Trash2 className="size-3.5" /></button>
+                  <button type="button" onClick={() => setUpdates(updates.filter((_, j) => j !== i))} className="ms-auto rounded-sm p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={pt('Remove the note')}><Trash2 className="size-3.5" /></button>
                 </span>
                 <textarea value={u.text} maxLength={REVIEW_LIMITS.update} onChange={(e) => setUpdates(updates.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} aria-label={pt('Note')} placeholder={pt('What changed since the review: a new version, a price drop, a second look…')} className={area} />
               </div>
@@ -303,19 +303,19 @@ function BoxPreview({ value, texts, category, categories, itemPlaceholder, scale
   const text = (v: number) => ratingText(v, scale, panelTag(), whole);
   const disclosure = REVIEW_DISCLOSURES.find((d) => d.value === value.disclosure);
   return (
-    <div className="grid gap-3 rounded-xl border bg-[radial-gradient(80%_120%_at_100%_0%,color-mix(in_srgb,var(--watch)_10%,transparent),transparent_62%)] p-3.5" aria-label={pt('Preview of the review box')}>
+    <div className="grid gap-3 rounded-lg border bg-[radial-gradient(80%_120%_at_100%_0%,color-mix(in_srgb,var(--watch)_10%,transparent),transparent_62%)] p-3.5" aria-label={pt('Preview of the review box')}>
       <div className="flex items-center justify-between gap-3">
         <div className="grid min-w-0 gap-0.5">
-          <p className="truncate text-[0.6875rem] font-bold uppercase tracking-wide text-[color:var(--watch)]">{category?.icon ? `${category.icon} ` : ''}{path.length ? path.map((c) => c.title).join(' › ') : pt('Review')}</p>
+          <p className="truncate text-2xs font-bold uppercase tracking-wide text-watch">{category?.icon ? `${category.icon} ` : ''}{path.length ? path.map((c) => c.title).join(' › ') : pt('Review')}</p>
           <p className="truncate text-base font-bold leading-tight">{texts.reviewItem?.trim() || itemPlaceholder}</p>
           {value.creator.trim() && <p className="truncate text-xs text-muted-foreground">{value.creator}</p>}
-          {badge && <p className="mt-1 justify-self-start rounded-full border border-[color:var(--watch)]/40 bg-[color:var(--watch)]/10 px-2 py-0.5 text-[0.6875rem] font-semibold">{badge.label}</p>}
+          {badge && <p className="mt-1 justify-self-start rounded-full border ton-watch kutu-ton px-2 py-0.5 text-2xs font-semibold">{badge.label}</p>}
         </div>
         {value.rating ? (
-          <div className="grid shrink-0 justify-items-center gap-1 rounded-lg border bg-muted/40 px-3 py-1.5">
+          <div className="grid shrink-0 justify-items-center gap-1 rounded-lg border bg-muted/50 px-3 py-1.5">
             <span className="tnum text-xs text-muted-foreground"><b className="text-xl font-extrabold text-foreground">{text(value.rating)}</b>{ratingSuffix(scale)}</span>
             <Rating value={value.rating} scale={scale} whole={whole} />
-            {level && <span className="text-[0.6875rem] font-semibold text-muted-foreground">{level}</span>}
+            {level && <span className="text-2xs font-semibold text-muted-foreground">{level}</span>}
           </div>
         ) : (
           <span className="shrink-0 rounded-lg border border-dashed px-2.5 py-1.5 text-xs text-muted-foreground">{pt('No rating yet')}</span>
@@ -326,7 +326,7 @@ function BoxPreview({ value, texts, category, categories, itemPlaceholder, scale
         : <p className="text-sm text-muted-foreground">{pt('Your short verdict appears here.')}</p>}
       {facts.length > 0 && (
         <dl className="flex flex-wrap gap-x-4 gap-y-1 border-y py-1.5 text-xs">
-          {facts.map((f) => <div key={f.key} className="grid"><dt className="text-[0.625rem] uppercase tracking-wide text-muted-foreground">{f.label}</dt><dd className="font-semibold">{f.key === 'price' && value.facts.currency ? `${value.facts[f.key]} ${value.facts.currency}` : value.facts[f.key]}{f.unit ? ` ${f.unit}` : ''}</dd></div>)}
+          {facts.map((f) => <div key={f.key} className="grid"><dt className="text-2xs uppercase tracking-wide text-muted-foreground">{f.label}</dt><dd className="font-semibold">{f.key === 'price' && value.facts.currency ? `${value.facts[f.key]} ${value.facts.currency}` : value.facts[f.key]}{f.unit ? ` ${f.unit}` : ''}</dd></div>)}
         </dl>
       )}
       {scored.length > 0 && (
@@ -335,7 +335,7 @@ function BoxPreview({ value, texts, category, categories, itemPlaceholder, scale
             <div key={c.id} className="grid gap-0.5">
               <span className="truncate text-xs text-muted-foreground">{c.name}</span>
               <span className="flex items-center gap-2">
-                <span className="h-1.5 flex-1 rounded-full bg-muted"><span className="block h-full rounded-full bg-[color:var(--watch)]" style={{ width: `${value.scores[c.id]! * 10}%` }} /></span>
+                <span className="h-1.5 flex-1 rounded-full bg-muted"><span className="block h-full rounded-full bg-watch" style={{ width: `${value.scores[c.id]! * 10}%` }} /></span>
                 <b className="tnum w-6 text-end text-xs">{text(value.scores[c.id]!)}</b>
               </span>
             </div>
@@ -344,7 +344,7 @@ function BoxPreview({ value, texts, category, categories, itemPlaceholder, scale
       )}
       {(pros.length > 0 || cons.length > 0) && (
         <div className="grid gap-2 border-t pt-2.5 sm:grid-cols-2">
-          {[{ list: pros, mark: '+', tone: 'text-[color:var(--read)]', title: pt('Pros') }, { list: cons, mark: '−', tone: 'text-[color:var(--watch)]', title: pt('Cons') }].map((x) => x.list.length > 0 && (
+          {[{ list: pros, mark: '+', tone: 'text-success', title: pt('Pros') }, { list: cons, mark: '−', tone: 'text-destructive', title: pt('Cons') }].map((x) => x.list.length > 0 && (
             <div key={x.mark} className="grid content-start gap-1">
               <p className="text-xs font-semibold">{x.title}</p>
               <ul className="grid gap-0.5">{x.list.map((n, i) => <li key={i} className="flex gap-1.5 text-xs text-muted-foreground"><b className={x.tone}>{x.mark}</b><span className="min-w-0">{n}</span></li>)}</ul>
@@ -411,7 +411,7 @@ function LinksEditor({ value, onChange }: { value: ReviewLink[]; onChange: (v: R
         <div key={i} className="grid gap-1.5 rounded-lg border px-2.5 py-2">
           <span className="flex gap-2">
             <input value={l.label} maxLength={REVIEW_LIMITS.linkLabel} onChange={(e) => set(i, { label: e.target.value })} placeholder={pt('Netflix, Steam, the publisher…')} aria-label={pt('Link text')} className={cn(field, 'h-8')} />
-            <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} className="shrink-0 rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={pt('Remove the link')}><Trash2 className="size-3.5" /></button>
+            <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} className="shrink-0 rounded-sm p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={pt('Remove the link')}><Trash2 className="size-3.5" /></button>
           </span>
           <input type="url" inputMode="url" value={l.url} maxLength={REVIEW_LIMITS.url} onChange={(e) => set(i, { url: e.target.value })} placeholder="https://" aria-label={pt('Address')} className={cn(field, 'adres h-8')} />
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -477,7 +477,7 @@ function NewCategory({ tops, suggestedParent, onCancel, onCreated }: {
         </label>
       )}
       <span className="flex gap-2">
-        <button type="button" onClick={save} disabled={!title.trim() || busy} className={cn(small, 'bg-primary text-primary-foreground hover:bg-primary/90')}>{busy ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}{pt('Create')}</button>
+        <button type="button" onClick={save} disabled={!title.trim() || busy} className={cn(small, 'bg-primary text-primary-foreground hover:bg-[color-mix(in_srgb,var(--action)_88%,black)]')}>{busy ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}{pt('Create')}</button>
         <button type="button" onClick={onCancel} className={small}>{pt('Cancel')}</button>
       </span>
     </div>
@@ -529,9 +529,9 @@ function Autofill({ kind, query, hasCover, onCover, onPick }: {
   };
 
   return (
-    <div className="grid gap-2 rounded-lg border bg-muted/30 px-3 py-2.5">
+    <div className="grid gap-2 rounded-lg border bg-muted/50 px-3 py-2.5">
       <button type="button" onClick={toggle} aria-expanded={open} className="flex items-center gap-2 text-start text-sm">
-        <Sparkles className="size-4 shrink-0 text-[color:var(--watch)]" />
+        <Sparkles className="size-4 shrink-0 text-watch" />
         <span className="grid min-w-0 flex-1">
           <span className="font-medium">{pt('Fill in automatically')}</span>
           <span className="text-xs text-muted-foreground">{pt('Finds the maker, link and cover by name ({kind}).', { kind: reviewKind(kind).label })}</span>
@@ -551,14 +551,14 @@ function Autofill({ kind, query, hasCover, onCover, onPick }: {
           {state.hits && state.hits.length > 0 && (
             <ul className="grid max-h-80 gap-1 overflow-y-auto">
               {state.hits.map((h) => (
-                <li key={h.id} className={cn('flex items-center gap-2.5 rounded-md border bg-card p-1.5', picked === h.id && 'border-[color:var(--watch)]')}>
+                <li key={h.id} className={cn('flex items-center gap-2.5 rounded-md border bg-card p-1.5', picked === h.id && 'border-watch')}>
                   {h.image
-                    ? <img src={h.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-12 shrink-0 rounded object-cover" />
-                    : <span className="size-12 shrink-0 rounded bg-muted" aria-hidden="true" />}
+                    ? <img src={h.image} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-12 shrink-0 rounded-sm object-cover" />
+                    : <span className="size-12 shrink-0 rounded-sm bg-muted" aria-hidden="true" />}
                   <span className="grid min-w-0 flex-1">
                     <span className="truncate text-sm font-medium">{h.title}{h.year ? <span className="tnum font-normal text-muted-foreground"> ({h.year})</span> : null}</span>
                     <span className="truncate text-xs text-muted-foreground">{[h.creator, h.note].filter(Boolean).join(' · ') || '—'}</span>
-                    <span className="text-[0.6875rem] text-muted-foreground/80">{SOURCES[h.source]}</span>
+                    <span className="text-2xs text-muted-foreground">{SOURCES[h.source]}</span>
                   </span>
                   <span className="flex shrink-0 flex-col gap-1">
                     <button type="button" onClick={() => { onPick(h); setPicked(h.id); toast(pt('Empty fields filled in')); }} className={cn(small, 'h-7 px-2 text-xs')}>
@@ -574,9 +574,9 @@ function Autofill({ kind, query, hasCover, onCover, onPick }: {
               ))}
             </ul>
           )}
-          <span className="flex items-center justify-between gap-2 text-[0.6875rem] text-muted-foreground">
+          <span className="flex items-center justify-between gap-2 text-2xs text-muted-foreground">
             <span>{pt('Only empty fields are filled in. Check what comes from open sources before publishing.')}</span>
-            <button type="button" onClick={() => setOpen(false)} className="shrink-0 rounded p-1 hover:bg-accent hover:text-foreground" aria-label={pt('Close')}><X className="size-3.5" /></button>
+            <button type="button" onClick={() => setOpen(false)} className="shrink-0 rounded-sm p-1 hover:bg-accent hover:text-foreground" aria-label={pt('Close')}><X className="size-3.5" /></button>
           </span>
         </div>
       )}

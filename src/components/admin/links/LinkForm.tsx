@@ -111,7 +111,7 @@ export function LinkForm({ draft, setDraft, row, languages, platforms, siteUrl, 
   const rate = row && pageViews > 0 && row.sources.links ? Math.min(100, Math.round((row.sources.links / pageViews) * 100)) : null;
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onSave(); }} className="@container grid gap-3.5 border-t bg-muted/30 p-4">
+    <form onSubmit={(e) => { e.preventDefault(); onSave(); }} className="@container grid gap-3.5 border-t bg-muted/50 p-4">
       {kind !== 'heading' && (
         <div className="grid gap-1.5">
           <label className="grid gap-1.5">
@@ -215,8 +215,8 @@ export function LinkForm({ draft, setDraft, row, languages, platforms, siteUrl, 
                   {draft.imageId && <Button type="button" size="sm" variant="ghost" onClick={() => set({ imageId: '', image: null })}><X />{pt('Remove')}</Button>}
                 </div>
                 <LibraryDialog open={picking} purpose="link" onCancel={() => setPicking(false)} onPick={(img) => (set({ imageId: img.id, image: img.preview }), setPicking(false))} />
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.featured} onChange={(e) => set({ featured: e.target.checked })} className="size-4 accent-[var(--primary)]" />{pt('Feature this button (drawn in the accent colour)')}</label>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.badge} onChange={(e) => set({ badge: e.target.checked })} className="size-4 accent-[var(--primary)]" />{row?.isNew && row.badgeUntil ? pt('“New” badge (until {day})', { day: shortDay(row.badgeUntil) }) : pt('Show a “New” badge for two weeks')}</label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.featured} onChange={(e) => set({ featured: e.target.checked })} className="size-4" />{pt('Feature this button (drawn in the accent colour)')}</label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.badge} onChange={(e) => set({ badge: e.target.checked })} className="size-4" />{row?.isNew && row.badgeUntil ? pt('“New” badge (until {day})', { day: shortDay(row.badgeUntil) }) : pt('Show a “New” badge for two weeks')}</label>
               </div>
             )}
 
@@ -226,7 +226,7 @@ export function LinkForm({ draft, setDraft, row, languages, platforms, siteUrl, 
                 <div className="flex flex-wrap gap-x-4 gap-y-2">
                   {PLACES.filter((p) => social || p === 'links' || p === 'home' || p === 'contact').map((p: Place) => (
                     <label key={p} className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" checked={!draft.hideOn.includes(p)} onChange={(e) => set({ hideOn: e.target.checked ? draft.hideOn.filter((x) => x !== p) : [...draft.hideOn, p] })} className="size-4 accent-[var(--primary)]" />
+                      <input type="checkbox" checked={!draft.hideOn.includes(p)} onChange={(e) => set({ hideOn: e.target.checked ? draft.hideOn.filter((x) => x !== p) : [...draft.hideOn, p] })} className="size-4" />
                       {placeName(p)}
                     </label>
                   ))}

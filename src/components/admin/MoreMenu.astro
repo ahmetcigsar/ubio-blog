@@ -20,7 +20,7 @@ const { id, items, label = pt('More actions') } = Astro.props;
   <ul class="grid gap-0.5">
     {items.map((it) => (
       <li>
-        <a href={it.href} class="flex h-12 items-center gap-3 rounded-lg px-3 text-[0.9375rem] no-underline hover:bg-accent">
+        <a href={it.href} class="flex h-12 items-center gap-3 rounded-lg px-3 text-base no-underline hover:bg-accent">
           <it.icon className="size-[1.1rem] text-muted-foreground" />
           <span class="flex-1">{it.label}</span>
           {it.note !== undefined && <span class="tnum text-sm text-muted-foreground">{it.note}</span>}

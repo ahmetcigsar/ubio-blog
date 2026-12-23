@@ -39,7 +39,7 @@ const settings = getSettings();
 const firstName = settings.name?.trim().split(/\s+/)[0];
 const HEADINGS: Options<LoginHeading> = [{ key: 'default', label: pt('Sign in to the panel') }, { key: 'greet', label: greetByName(firstName) }, { key: 'own', label: pt('My own text') }];
 const accent = settings.accent === 'custom' ? settings.accentColor || '#3654f5' : `var(--${settings.accent || 'write'})`;
-const dot = (key: LoginTone) => (key === 'sections' ? 'conic-gradient(var(--watch) 0 25%, var(--listen) 0 50%, var(--read) 0 75%, var(--write) 0)' : key === 'custom' ? look.color : accent);
+const dot = (key: LoginTone) => (key === 'sections' ? 'conic-gradient(var(--watch-fill) 0 25%, var(--listen-fill) 0 50%, var(--read-fill) 0 75%, var(--write-fill) 0)' : key === 'custom' ? look.color : accent);
 
 /** Tasarımların varyantları: renk ve ayrıntıları tek tıkla ayarlar; ada, metinlere ve görsellere dokunmaz. */
 type Variant = Partial<LoginLook> & Pick<LoginLook, 'design' | 'tone' | 'scheme' | 'corners'>;
@@ -54,7 +54,7 @@ const VARIANTS: { label: string; look: Variant }[] = [
 ];
 const { photos: _, ...DEFAULTS } = LOGIN_DEFAULTS;
 const card = 'rounded-2xl border bg-card shadow-tile';
-const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+const label = 'text-ui font-medium text-muted-foreground';
 const hint = 'text-xs text-muted-foreground';
 const part = 'grid gap-5 p-4';
 /** Seçili tasarımın ve varyantın köşesindeki onay simgesi. */
@@ -70,7 +70,7 @@ const TABS = [{ key: 'design', label: pt('Design') }, { key: 'colour', label: pt
         {designs.map((d) => (
           <label class="group cursor-pointer text-center text-xs text-muted-foreground transition-colors hover:text-foreground has-checked:font-semibold has-checked:text-foreground">
             <input type="radio" name="design" value={d.key} checked={look.design === d.key} class="peer sr-only" />
-            <span class="relative mb-1.5 block overflow-hidden rounded-lg border peer-checked:border-primary peer-checked:ring-1 peer-checked:ring-primary peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/45"><LoginThumb design={d.key} /><span class={`${tick} group-has-checked:grid`} aria-hidden="true"><Check className="size-3" strokeWidth={3.5} /></span></span>
+            <span class="relative mb-1.5 block overflow-hidden rounded-lg border peer-checked:border-primary peer-checked:ring-1 peer-checked:ring-primary peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/60"><LoginThumb design={d.key} /><span class={`${tick} group-has-checked:grid`} aria-hidden="true"><Check className="size-3" strokeWidth={3.5} /></span></span>
             {d.label}
           </label>
         ))}
@@ -81,7 +81,7 @@ const TABS = [{ key: 'design', label: pt('Design') }, { key: 'colour', label: pt
             <span class={label} id={`l-varyant-${design}`}>{pt('Variants')}</span>
             <div class="grid max-w-[28rem] grid-cols-3 gap-2">
               {variants.map((v) => (
-                <button type="button" data-preset={JSON.stringify(v.look)} aria-pressed="false" class="group flex cursor-pointer flex-col items-stretch overflow-hidden rounded-lg border text-start outline-none transition-colors hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary">
+                <button type="button" data-preset={JSON.stringify(v.look)} aria-pressed="false" class="group flex cursor-pointer flex-col items-stretch overflow-hidden rounded-lg border text-start outline-none transition-colors hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/60 aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary">
                   <span class="relative block border-b"><LoginThumb design={design} look={v.look} accent={accent} /><span class={`${tick} group-aria-pressed:grid`} aria-hidden="true"><Check className="size-3" strokeWidth={3.5} /></span></span>
                   <span class="block px-2 py-1.5 text-xs font-medium">{v.label}</span>
                 </button>
@@ -125,14 +125,14 @@ const TABS = [{ key: 'design', label: pt('Design') }, { key: 'colour', label: pt
           <span class={label} id="l-giris-renk">{pt('Colour')}</span>
           <div class="flex flex-wrap gap-2">
             {TONES.map((x) => (
-              <label class="flex cursor-pointer items-center gap-2 min-h-9 rounded-full border px-3.5 text-sm pointer-coarse:min-h-11 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/40 has-[:checked]:border-foreground has-[:checked]:font-medium">
+              <label class="flex cursor-pointer items-center gap-2 min-h-9 rounded-full border px-3.5 text-sm pointer-coarse:min-h-11 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/60 has-[:checked]:border-foreground has-[:checked]:font-medium">
                 <input type="radio" name="tone" value={x.key} checked={look.tone === x.key} class="sr-only" />
                 <span class="size-3.5 rounded-full" style={`background:${dot(x.key)}`} data-custom-dot={x.key === 'custom' || undefined}></span>{x.label}
               </label>
             ))}
           </div>
           <div class="flex items-center gap-3" data-custom-color hidden={look.tone !== 'custom'}>
-            <input type="color" name="color" value={look.color} aria-label={pt('Custom colour')} class="h-10 w-14 shrink-0 cursor-pointer rounded-md border border-input bg-card p-1" />
+            <input type="color" name="color" value={look.color} aria-label={pt('Custom colour')} class="h-10 w-14 shrink-0 cursor-pointer rounded-md border border-field bg-card p-1" />
             <span class={hint}>{pt('The shade is adjusted in each theme to stay readable.')}</span>
           </div>
         </div>

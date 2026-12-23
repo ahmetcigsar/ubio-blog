@@ -52,7 +52,7 @@ export default function MenuLookFields({ value, own, onChange }: { value: MenuLo
               <span className="size-5 rounded-full" style={{ background: `var(--${t})` }} />
             </button>
           ))}
-          <label title={pt('Custom colour')} className={cn(swatch(custom), 'relative cursor-pointer focus-within:ring-[3px] focus-within:ring-ring/40')}>
+          <label title={pt('Custom colour')} className={cn(swatch(custom), 'relative cursor-pointer focus-within:ring-[3px] focus-within:ring-ring/60')}>
             <span className="grid size-5 place-items-center rounded-full border" style={custom ? { background: toneColor(value.tone!), borderColor: 'transparent' } : undefined}>{!custom && <Pipette className="size-3 text-muted-foreground" aria-hidden="true" />}</span>
             <input type="color" aria-label={pt('Custom colour')} value={custom ? value.tone : '#3654f5'} onChange={(e) => onChange({ ...value, tone: e.target.value.toLowerCase() })} className="absolute inset-0 size-full cursor-pointer opacity-0" />
           </label>

@@ -20,13 +20,13 @@ export function TemplateMenu({ templates, locale, canSave, onUse, onEdit }: {
   const list = [...templates].sort((a, b) => rank(a) - rank(b));
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button type="button" size="xs" variant="ghost" className="pointer-coarse:h-9"><BookmarkPlus />{pt('Saved replies')}</Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><Button type="button" size="xs" variant="ghost" className="pointer-coarse:h-10"><BookmarkPlus />{pt('Saved replies')}</Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-80 w-72 overflow-y-auto">
         {list.length === 0 && <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{pt('No saved replies yet. Write one and choose “Save as a saved reply”.')}</DropdownMenuLabel>}
         {list.map((t) => (
           <DropdownMenuItem key={t.id} onSelect={() => onUse(t)}>
             <span className="min-w-0 flex-1">
-              <span className="flex items-baseline gap-2"><span className="truncate font-medium">{t.title}</span>{t.locale && <span className="text-[0.7rem] text-muted-foreground uppercase">{t.locale}</span>}</span>
+              <span className="flex items-baseline gap-2"><span className="truncate font-medium">{t.title}</span>{t.locale && <span className="text-2xs text-muted-foreground uppercase">{t.locale}</span>}</span>
               <span className="block truncate text-xs text-muted-foreground">{t.body}</span>
             </span>
           </DropdownMenuItem>
@@ -108,7 +108,7 @@ export function TemplateDialog({ templates, locales, initial, onClose, onChange 
                 {templates.map((t) => (
                   <li key={t.id} className="flex items-center gap-1 px-3 py-2">
                     <span className="min-w-0 flex-1 text-sm">
-                      <span className="flex items-baseline gap-2"><span className="truncate font-medium">{t.title}</span>{t.locale && <span className="text-[0.7rem] text-muted-foreground uppercase">{t.locale}</span>}</span>
+                      <span className="flex items-baseline gap-2"><span className="truncate font-medium">{t.title}</span>{t.locale && <span className="text-2xs text-muted-foreground uppercase">{t.locale}</span>}</span>
                       <span className="block truncate text-xs text-muted-foreground">{t.body}</span>
                     </span>
                     <Button size="icon-sm" variant="ghost" onClick={() => setDraft({ locale: '', ...t })} aria-label={pt('Edit {title}', { title: t.title })}><Pencil /></Button>

@@ -83,7 +83,7 @@ export default function MenuEditor({ initial, pages: initialPages, links: initia
     <>
       <div className="flex min-h-14 items-center gap-2 ps-1.5 pe-4">
         {handle ?? <span className="w-8 shrink-0" />}
-        <button type="button" aria-expanded={isOpen} aria-controls={`menu-${key}`} onClick={() => (isOpen ? close(key) : setOpen(key))} className="group/edit flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-md py-2 text-start focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none">
+        <button type="button" aria-expanded={isOpen} aria-controls={`menu-${key}`} onClick={() => (isOpen ? close(key) : setOpen(key))} className="group/edit flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-md py-2 text-start focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:outline-none">
           <span className="grid w-4 shrink-0 place-items-center">{dot}</span>
           <span className="min-w-0 flex-1">
             <span className={cn('block truncate text-sm font-medium', !on && 'text-muted-foreground')}>{title}</span>
@@ -94,7 +94,7 @@ export default function MenuEditor({ initial, pages: initialPages, links: initia
         <Switch checked={on} onCheckedChange={toggle} aria-label={pt('Show {name} in the menu', { name: title })} />
       </div>
       {isOpen && (
-        <div id={`menu-${key}`} className="grid gap-4 bg-muted/30 px-4 pt-3 pb-4 sm:ps-17" onKeyDown={(e: KeyboardEvent) => {
+        <div id={`menu-${key}`} className="grid gap-4 bg-muted/50 px-4 pt-3 pb-4 sm:ps-17" onKeyDown={(e: KeyboardEvent) => {
           // Enter formun tamamını göndermesin: satırı kapatır.
           if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !e.defaultPrevented) (e.preventDefault(), close(key));
         }}>{body}</div>
@@ -131,7 +131,7 @@ export default function MenuEditor({ initial, pages: initialPages, links: initia
   const handleOf = (s: ReturnType<typeof useDragSort<never>>, id: number, i: number, title: string) => (
     <button type="button" {...s.handle(id, i)} className={cn(HANDLE_CLASS, s.dragId === id ? 'cursor-grabbing' : 'cursor-grab')} aria-label={pt('{title}: drag to move, or use the arrow keys', { title })}><GripVertical className="size-4" /></button>
   );
-  const li = (dragging = false) => cn('border-b bg-card', dragging && 'relative z-10 shadow-lg ring-2 ring-ring/40');
+  const li = (dragging = false) => cn('border-b bg-card', dragging && 'relative z-10 shadow-lg ring-2 ring-ring/60');
   const rest = pages.filter((p) => !p.top);
 
   return (

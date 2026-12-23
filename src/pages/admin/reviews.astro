@@ -50,7 +50,7 @@ const card = 'rounded-2xl border bg-card p-4 shadow-tile';
     <a class="btn ghost" href={adm('/modules/reviews')}><Settings2 className="size-4" />{pt('Settings')}</a>
   </Fragment>
   {off && (
-    <p class="mb-5 rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+    <p class="mb-5 rounded-lg border border-dashed px-4 py-3 text-sm text-muted-foreground">
       <Rich text={pt('The Reviews module is off: reviews appear on the site as ordinary posts and the Reviews page is not published. Switch it on under <0>Modules → Reviews</0>.')} tags={[{ is: 'a', href: adm('/modules/reviews'), class: 'font-medium text-foreground underline underline-offset-2' }]} />
     </p>
   )}
@@ -70,7 +70,7 @@ const card = 'rounded-2xl border bg-card p-4 shadow-tile';
         </div>
         <div class={card}>
           <p class="text-xs text-muted-foreground">{pt('Missing something')}</p>
-          <p class:list={['tnum text-2xl font-bold', o.missing.length > 0 && 'text-[color:var(--watch)]']}>{o.missing.length}</p>
+          <p class:list={['tnum text-2xl font-bold', o.missing.length > 0 && 'text-caution']}>{o.missing.length}</p>
           <p class="text-xs text-muted-foreground">{pt('rating, category or verdict')}</p>
         </div>
         <div class={card}>
@@ -89,7 +89,7 @@ const card = 'rounded-2xl border bg-card p-4 shadow-tile';
               {[4, 3, 2, 1, 0].map((i) => (
                 <li class="grid grid-cols-[4.5rem_minmax(0,1fr)_2rem] items-center gap-2 text-sm">
                   <span class="tnum text-muted-foreground">{scale === 'stars' ? `${bucketName(i)} ★` : bucketName(i)}</span>
-                  <span class="h-2 rounded-full bg-muted"><span class="block h-full rounded-full bg-[color:var(--watch)]" style={`width:${((o.buckets[i] ?? 0) / most) * 100}%`}></span></span>
+                  <span class="h-2 rounded-full bg-muted"><span class="block h-full rounded-full bg-watch" style={`width:${((o.buckets[i] ?? 0) / most) * 100}%`}></span></span>
                   <span class="tnum text-end text-muted-foreground">{o.buckets[i]}</span>
                 </li>
               ))}
@@ -128,7 +128,7 @@ const card = 'rounded-2xl border bg-card p-4 shadow-tile';
                 <a href={edit(r.id)} class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-1.5 no-underline hover:bg-accent">
                   <span class="min-w-0 flex-1 truncate text-sm font-medium">{r.title || pt('(untitled)')}</span>
                   <span class="flex flex-wrap gap-1">
-                    {r.missing.map((m) => <span class="rounded-full border px-2 text-[0.6875rem] leading-5 text-muted-foreground">{MISSING[m]}</span>)}
+                    {r.missing.map((m) => <span class="rounded-full border px-2 text-2xs leading-5 text-muted-foreground">{MISSING[m]}</span>)}
                   </span>
                 </a>
               </li>

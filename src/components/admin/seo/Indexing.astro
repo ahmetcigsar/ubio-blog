@@ -28,7 +28,7 @@ const sitemapCount = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).le
     <legend class="mb-2 text-sm font-semibold">{pt('Keep out of the index (noindex)')}</legend>
     <div class="grid gap-x-6 gap-y-3 lg:grid-cols-2">
       {NOINDEX.map((n) => (
-        <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name={`noindex_${n.key}`} checked={c.noindex[n.key]} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid">{n.label}<span class="text-xs text-muted-foreground">{n.hint}</span></span></label>
+        <label class="flex items-start gap-2.5 text-sm pointer-coarse:py-1"><input type="checkbox" name={`noindex_${n.key}`} checked={c.noindex[n.key]} class="mt-0.5 size-4" /><span class="grid">{n.label}<span class="text-xs text-muted-foreground">{n.hint}</span></span></label>
       ))}
     </div>
     <p class="text-xs text-muted-foreground">{pt('Ticked types get “noindex, follow” and leave the sitemap; the pages still open and their links are still followed. To keep a single post out of the index, use the “Hide from search engines” switch in the post editor. Drafts, search and subscription pages are never indexed.')}</p>
@@ -36,7 +36,7 @@ const sitemapCount = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).le
 
   <fieldset class="grid scroll-mt-20 gap-3 border-t pt-5" id="harita">
     <legend class="mb-2 text-sm font-semibold">{pt('Sitemap')}</legend>
-    <p class="text-sm"><Rich text={pt('<0>{sitemapCount}</0> {sitemapCount|address|addresses} ·', { sitemapCount })} tags={[{ is: 'b', class: 'tnum' }]} /> <a href="/sitemap.xml" target="_blank" rel="noopener" class="inline-flex items-center gap-1">/sitemap.xml<ExternalLink className="size-3" /></a> <span class="text-xs text-muted-foreground">{pt('· each language has its own address, linked to its translations with hreflang')}</span></p>
+    <p class="text-sm"><Rich text={pt('<0>{sitemapCount}</0> {sitemapCount|address|addresses} ·', { sitemapCount })} tags={[{ is: 'b', class: 'tnum' }]} /> <a href="/sitemap.xml" target="_blank" rel="noopener" class="dokun inline-flex items-center gap-1">/sitemap.xml<ExternalLink className="size-3" /></a> <span class="text-xs text-muted-foreground">{pt('· each language has its own address, linked to its translations with hreflang')}</span></p>
     <div class="grid gap-x-6 gap-y-2 sm:grid-cols-2">
       {SITEMAP.map((m) => <label class="check"><input type="checkbox" name={`sitemap_${m.key}`} checked={c.sitemap[m.key]} /> {m.label}</label>)}
     </div>
@@ -71,16 +71,16 @@ const sitemapCount = sitemapEntries().reduce((a, e) => a + Object.keys(e.loc).le
       <span class="text-xs text-muted-foreground">{pt('Only directives in the form “Name: value” and comments starting with # are saved. The admin panel and the API are always disallowed.')}</span>
     </div>
     <details class="rounded-lg border px-4 py-3 text-sm">
-      <summary class="cursor-pointer font-medium">{pt('Current robots.txt')}</summary>
+      <summary class="cursor-pointer font-medium pointer-coarse:py-2.5">{pt('Current robots.txt')}</summary>
       <pre class="mt-3 overflow-x-auto text-xs leading-relaxed">{robotsTxt(c)}</pre>
-      <a href="/robots.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs text-muted-foreground">/robots.txt<ExternalLink className="size-3" /></a>
+      <a href="/robots.txt" target="_blank" rel="noopener" class="dokun inline-flex items-center gap-1 text-xs text-muted-foreground">/robots.txt<ExternalLink className="size-3" /></a>
     </details>
   </fieldset>
 
   <fieldset class="grid gap-3 border-t pt-5">
     <legend class="mb-2 text-sm font-semibold">{pt('External links in posts')}</legend>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="externalNewTab" checked={c.links.externalNewTab} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Open in a new tab<0>Adds target="_blank" and rel="noopener".</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="externalNofollow" checked={c.links.externalNofollow} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Add nofollow<0>Tells search engines that you do not “vote” for external sites. Links to your own domain are not affected.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
+    <label class="flex items-start gap-2.5 text-sm pointer-coarse:py-1"><input type="checkbox" name="externalNewTab" checked={c.links.externalNewTab} class="mt-0.5 size-4" /><span class="grid"><Rich text={pt('Open in a new tab<0>Adds target="_blank" and rel="noopener".</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
+    <label class="flex items-start gap-2.5 text-sm pointer-coarse:py-1"><input type="checkbox" name="externalNofollow" checked={c.links.externalNofollow} class="mt-0.5 size-4" /><span class="grid"><Rich text={pt('Add nofollow<0>Tells search engines that you do not “vote” for external sites. Links to your own domain are not affected.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
   </fieldset>
   <div><button class="btn">{pt('Save')}</button></div>
 </form>

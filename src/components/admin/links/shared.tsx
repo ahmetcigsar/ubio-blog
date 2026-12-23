@@ -8,8 +8,8 @@ import { Button } from '@/components/admin/ui/button';
 import { QR_MARGIN, qrMatrix, qrSvg } from '@/lib/qr';
 import { cn } from '@/lib/utils';
 
-export const field = 'h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
-export const label = 'text-[0.8125rem] font-medium text-muted-foreground';
+export const field = 'h-9 w-full rounded-md border border-field bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
+export const label = 'text-ui font-medium text-muted-foreground';
 export const hint = 'text-xs text-muted-foreground';
 
 export type DraftKind = 'auto' | 'social' | 'button' | 'heading' | 'embed';

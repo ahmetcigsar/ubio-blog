@@ -2,11 +2,12 @@ import { panelLocale, panelTag, pt } from '@/lib/pt';
 import { Rich } from '@/components/admin/Rich';
 import { api } from '@/components/admin/api';
 import { useMemo, useRef, useState } from 'react';
-import { ChevronDown, CirclePlay, Eye, EyeOff, GripVertical, Heading2, Import, Link2, Loader2, Pencil, Plus, RefreshCw, Star, Trash2, TriangleAlert } from 'lucide-react';
+import { ChevronDown, CirclePlay, Eye, EyeOff, GripVertical, Heading2, Import, Link2, Loader2, Pencil, MoreHorizontal, Plus, RefreshCw, Star, Trash2, TriangleAlert } from 'lucide-react';
 import { HANDLE_CLASS, useDragSort } from '@/components/admin/useDragSort';
 import { toast } from 'sonner';
 import type { LinkPageOptions, LinkRow } from '@/lib/server/links';
 import { compact, isSocial } from '@/lib/social';
+import { EmptyState } from '@/components/admin/ListBar';
 import { Button } from '@/components/admin/ui/button';
 import {
   AlertDialog,
@@ -19,6 +20,7 @@ import {
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/admin/ui/dialog';
+import { PageActions } from '@/components/admin/PageActions';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/admin/ui/dropdown-menu';
 import { Switch } from '@/components/admin/ui/switch';
 import { LocaleTabs, type AdminLanguage } from '@/components/admin/LocaleTabs';
@@ -76,7 +78,7 @@ function ImportDialog({ open, onClose, onDone }: { open: boolean; onClose: () =>
             {items.map((x) => (
               <li key={x.url} className="border-b last:border-b-0">
                 <label className={cn('flex items-center gap-3 px-3 py-2 text-sm', x.known && 'opacity-60')}>
-                  <input type="checkbox" disabled={x.known} checked={picked.has(x.url)} onChange={(e) => { const next = new Set(picked); if (e.target.checked) next.add(x.url); else next.delete(x.url); setPicked(next); }} className="size-4 accent-[var(--primary)]" />
+                  <input type="checkbox" disabled={x.known} checked={picked.has(x.url)} onChange={(e) => { const next = new Set(picked); if (e.target.checked) next.add(x.url); else next.delete(x.url); setPicked(next); }} className="size-4" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{x.label}</span>
                     <span className="block truncate text-xs text-muted-foreground" dir="ltr">{x.url}</span>
@@ -261,24 +263,32 @@ export default function LinksEditor({ links: initial, stats: initialStats, optio
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="grid content-start gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="me-auto text-xs text-muted-foreground">
-            {stats.views > 0 && (
-              <Rich
+        {stats.views > 0 && (
+          <p className="text-xs text-muted-foreground">
+            <Rich
                 text={rate === null ? pt('Links page, 30 days: <0>{views}</0> views', { views: stats.views.toLocaleString(panelTag()) }) : pt('Links page, 30 days: <0>{views}</0> views, <0>{clicks}</0> clicks from it ({rate}%)', { views: stats.views.toLocaleString(panelTag()), clicks: stats.clicks.toLocaleString(panelTag()), rate })}
                 tags={[<b className="tnum font-semibold text-foreground" />]}
-              />
-            )}
+            />
           </p>
+        )}
+        <PageActions>
           {links.some((l) => l.auto) && (
-            <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing}>
+            <Button variant="outline" className="max-sm:hidden" onClick={refresh} disabled={refreshing}>
               <RefreshCw className={cn(refreshing && 'animate-spin')} />{pt('Update followers')}
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={() => setImporting(true)}><Import />{pt('Import')}</Button>
+          <Button variant="outline" className="max-sm:hidden" onClick={() => setImporting(true)}><Import />{pt('Import')}</Button>
+          {/* Telefonda ikincil işlemler tek düğmede toplanır. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="outline" size="icon" className="sm:hidden" aria-label={pt('More actions')}><MoreHorizontal /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+              {links.some((l) => l.auto) && <DropdownMenuItem onSelect={refresh} disabled={refreshing}><RefreshCw className="size-4" />{pt('Update followers')}</DropdownMenuItem>}
+              <DropdownMenuItem onSelect={() => setImporting(true)}><Import className="size-4" />{pt('Import')}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" disabled={editing?.id === null}><Plus />{pt('Add')}<ChevronDown className="opacity-70" /></Button>
+              <Button disabled={editing?.id === null}><Plus />{pt('Add')}<ChevronDown className="opacity-70" /></Button>
             </DropdownMenuTrigger>
             {/* Menü kapanınca odak düğmeye dönmez: yeni form açıldıysa onun ilk alanına geçer. */}
             <DropdownMenuContent
@@ -306,15 +316,12 @@ export default function LinksEditor({ links: initial, stats: initialStats, optio
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
+        </PageActions>
 
         {editing?.id === null && <div data-new-link className="overflow-hidden rounded-2xl border bg-card shadow-tile">{form()}</div>}
 
         {links.length === 0 && editing?.id !== null ? (
-          <div className="grid place-items-center rounded-2xl border border-dashed px-6 py-14 text-center">
-            <p className="font-medium">{pt('No links yet')}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{pt('Add accounts such as Instagram, X or GitHub, or any address you like.')}</p>
-          </div>
+          <EmptyState icon={<Link2 />} title={pt('No links yet')} text={pt('Add accounts such as Instagram, X or GitHub, or any address you like.')} />
         ) : (
           <ul className="@container overflow-hidden rounded-2xl border bg-card shadow-tile" aria-label={pt('Links')}>
             {described.map(({ row: l, s }, i) => {
@@ -322,7 +329,7 @@ export default function LinksEditor({ links: initial, stats: initialStats, optio
               const editable = Boolean(s) || l.kind === 'heading' || l.kind === 'embed';
               const social = Boolean(s && isSocial(s));
               return (
-                <li key={l.id} ref={sort.rowRef(l.id)} className={cn('border-b bg-card last:border-b-0', sort.dragId === l.id && 'relative z-10 shadow-lg ring-2 ring-ring/40')}>
+                <li key={l.id} ref={sort.rowRef(l.id)} className={cn('border-b bg-card last:border-b-0', sort.dragId === l.id && 'relative z-10 shadow-lg ring-2 ring-ring/60')}>
                   <div className={cn('flex items-center gap-2 py-1.5 pe-2 ps-1 sm:gap-3 sm:pe-4', !onSite(l) && 'opacity-60')}>
                     <button
                       type="button"
@@ -338,10 +345,10 @@ export default function LinksEditor({ links: initial, stats: initialStats, optio
                       <div className="flex items-center gap-1.5">
                         <span className={cn('truncate text-sm font-medium', l.kind === 'heading' && 'uppercase tracking-wide')}>{titleOf(l)}</span>
                         {l.featured && <Star className="size-3.5 shrink-0 fill-current text-signal" aria-label={pt('Featured')} />}
-                        {l.isNew && <span className="shrink-0 rounded-full bg-primary px-1.5 text-[0.65rem] font-medium text-primary-foreground">{pt('New ##badge')}</span>}
-                        {l.hidden && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-[0.65rem] text-muted-foreground">{pt('Hidden')}</span>}
-                        {l.broken && <span className="flex shrink-0 items-center gap-1 rounded-full border border-destructive/40 bg-destructive/10 px-1.5 text-[0.65rem] font-medium text-destructive" title={pt('The last site scan could not open this address.')}><TriangleAlert className="size-3" />{pt('Unreachable')}</span>}
-                        {!l.hidden && l.window !== 'open' && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-[0.65rem] text-muted-foreground">{l.window === 'soon' ? pt('From {day}', { day: shortDay(l.startsOn!) }) : pt('Ended {day}', { day: shortDay(l.endsOn!) })}</span>}
+                        {l.isNew && <span className="shrink-0 rounded-full bg-primary px-1.5 text-2xs font-medium text-primary-foreground">{pt('New ##badge')}</span>}
+                        {l.hidden && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-2xs text-muted-foreground">{pt('Hidden')}</span>}
+                        {l.broken && <span className="flex shrink-0 items-center gap-1 rounded-full border ton-destructive kutu-ton px-1.5 text-2xs font-medium text-destructive" title={pt('The last site scan could not open this address.')}><TriangleAlert className="size-3" />{pt('Unreachable')}</span>}
+                        {!l.hidden && l.window !== 'open' && <span className="shrink-0 rounded-full border border-dashed px-1.5 text-2xs text-muted-foreground">{l.window === 'soon' ? pt('From {day}', { day: shortDay(l.startsOn!) }) : pt('Ended {day}', { day: shortDay(l.endsOn!) })}</span>}
                       </div>
                       <span className="block truncate text-xs text-muted-foreground">
                         {s ? (social ? (s.handle ?? l.url) : (l.note || l.url)) : l.kind === 'embed' ? `${l.service ?? meta!.name} · ${l.url}` : l.kind === 'heading' ? meta!.name : meta!.hint}
@@ -351,13 +358,13 @@ export default function LinksEditor({ links: initial, stats: initialStats, optio
                     {(s || l.kind === 'embed') && (
                       <span className="hidden w-20 shrink-0 text-end @xl:block" title={pt('{clicks} {clicks|click|clicks} in total', { clicks: l.clicks })}>
                         {l.spark ? <Sparkline values={l.spark} className="h-4" /> : <span className="block h-4" />}
-                        <span className="tnum block text-[0.7rem] text-muted-foreground"><b className="font-medium text-foreground">{l.clicks30 > 0 ? l.clicks30.toLocaleString(panelTag()) : '—'}</b> {pt('clicks · 30 days')}</span>
+                        <span className="tnum block text-2xs text-muted-foreground"><b className="font-medium text-foreground">{l.clicks30 > 0 ? l.clicks30.toLocaleString(panelTag()) : '—'}</b> {pt('clicks · 30 days')}</span>
                       </span>
                     )}
                     {social && (
                       <span className="hidden w-20 shrink-0 text-end @lg:block" title={l.stale ? pt('Entered {n} days ago. Update the count so it stays true.', { n: l.stale }) : undefined}>
                         <span className="tnum block text-sm font-medium">{l.followers != null ? compact(l.followers, panelLocale()) : '—'}</span>
-                        <span className={cn('block text-[0.7rem] text-muted-foreground', l.stale && 'text-[color:var(--caution)]')}>
+                        <span className={cn('block text-2xs text-muted-foreground', l.stale && 'text-caution')}>
                           {l.growth && l.growth.delta !== 0 ? pt('{delta} since {day}', { delta: `${l.growth.delta > 0 ? '+' : '−'}${compact(Math.abs(l.growth.delta), panelLocale())}`, day: shortDay(l.growth.since) }) : l.stale ? pt('{n} days old', { n: l.stale }) : l.auto ? pt('automatic') : l.followers != null ? pt('by hand') : pt('hidden')}
                         </span>
                       </span>

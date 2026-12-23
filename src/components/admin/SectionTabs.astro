@@ -2,14 +2,15 @@
 import { pt } from '../../lib/pt';
 import type { LucideIcon } from 'lucide-react';
 // Çok konulu panel sayfalarının yatay sekmeleri (Sistem, Site). `dot` verilen sekmenin yanında ilgi bekleyen nokta görünür.
-interface Props { tabs: { href: string; label: string; icon: LucideIcon; current: boolean; dot?: string | null }[]; class?: string }
-const { tabs, class: extra } = Astro.props;
+// `fit`: az ve kısa adlı sekmeler telefonda ekranın genişliğini eşit paylaşır, yana kaymaz (İstatistikler).
+interface Props { tabs: { href: string; label: string; icon: LucideIcon; current: boolean; dot?: string | null }[]; fit?: boolean; class?: string }
+const { tabs, fit = false, class: extra } = Astro.props;
 ---
-<nav aria-label={pt('Section')} class:list={['sekmeler -mx-4 mb-6 flex gap-1 overflow-x-auto px-4 py-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:mb-8 lg:px-0', extra]}>
+<nav aria-label={pt('Section')} class:list={['sekmeler flex gap-1 lg:mb-8', fit ? 'mb-4 max-sm:rounded-lg max-sm:bg-muted max-sm:p-1' : '-mx-4 mb-6 overflow-x-auto px-4 py-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0', extra]}>
   {tabs.map((t) => (
     <a href={t.href} aria-current={t.current ? 'page' : undefined}
-      class:list={['inline-flex h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap no-underline outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/45 lg:h-9', t.current ? 'bg-primary/10 font-semibold text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>
-      <t.icon className="size-4" />{t.label}
+      class:list={['inline-flex h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap no-underline outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/60 lg:h-9', fit && 'max-sm:h-10 max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:rounded-md max-sm:px-1 max-sm:text-ui', t.current ? ['bg-primary/10 font-semibold text-primary', fit && 'max-sm:bg-selected max-sm:text-foreground max-sm:shadow-sm'] : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>
+      <t.icon className={fit ? 'size-4 max-sm:hidden' : 'size-4'} /><span class={fit ? 'truncate' : undefined}>{t.label}</span>
       {t.dot && <span class="size-1.5 rounded-full" style={`background: ${t.dot}`}><span class="sr-only">{pt('Needs attention')}</span></span>}
     </a>
   ))}

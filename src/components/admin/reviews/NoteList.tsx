@@ -53,7 +53,7 @@ export function NoteList({ value, onChange, label, tone }: { value: string; onCh
   return (
     <div className="grid content-start gap-1.5" role="group" aria-label={label}>
       <span className="flex justify-between">
-        <span className="text-[0.8125rem] font-medium text-muted-foreground">{label}</span>
+        <span className="text-ui font-medium text-muted-foreground">{label}</span>
         <span className="tnum text-xs text-muted-foreground">{items.filter((x) => x.trim()).length} / {REVIEW_LIMITS.notes}</span>
       </span>
       {items.length > 0 && (
@@ -63,19 +63,19 @@ export function NoteList({ value, onChange, label, tone }: { value: string; onCh
               key={i}
               onDragOver={(e) => { if (drag !== null) e.preventDefault(); }}
               onDrop={(e) => { e.preventDefault(); if (drag !== null) move(drag, i); setDrag(null); }}
-              className={cn('group flex items-center gap-1 rounded-md border bg-card pe-1 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/25', drag === i && 'opacity-50')}
+              className={cn('group flex items-center gap-1 rounded-md border bg-card pe-1 shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/60', drag === i && 'opacity-50')}
             >
               <span
                 draggable
                 onDragStart={(e) => { setDrag(i); e.dataTransfer.effectAllowed = 'move'; }}
                 onDragEnd={() => setDrag(null)}
-                className="flex h-9 w-6 shrink-0 cursor-grab items-center justify-center text-muted-foreground/60 hover:text-foreground"
+                className="flex h-9 w-6 shrink-0 cursor-grab items-center justify-center text-muted-foreground/70 hover:text-foreground"
                 title={pt('Drag to reorder (or Alt+↑/↓)')}
                 aria-hidden="true"
               >
                 <GripVertical className="size-3.5" />
               </span>
-              <span className={cn('w-3 shrink-0 text-center text-sm font-bold', tone === 'pro' ? 'text-[color:var(--read)]' : 'text-[color:var(--watch)]')} aria-hidden="true">{mark}</span>
+              <span className={cn('w-3 shrink-0 text-center text-sm font-bold', tone === 'pro' ? 'text-success' : 'text-destructive')} aria-hidden="true">{mark}</span>
               <input
                 ref={(el) => { inputs.current[i] = el; }}
                 value={text}
@@ -93,8 +93,8 @@ export function NoteList({ value, onChange, label, tone }: { value: string; onCh
                 aria-label={`${label} ${i + 1}`}
                 className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none"
               />
-              {text.length > REVIEW_LIMITS.note - 30 && <span className="tnum shrink-0 text-[0.6875rem] text-muted-foreground">{REVIEW_LIMITS.note - text.length}</span>}
-              <button type="button" onClick={() => set(items.filter((_, j) => j !== i), Math.max(0, i - 1))} className="flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground opacity-60 hover:bg-accent hover:text-foreground hover:opacity-100 focus-visible:opacity-100" aria-label={pt('Remove “{text}”', { text: text || String(i + 1) })}>
+              {text.length > REVIEW_LIMITS.note - 30 && <span className="tnum shrink-0 text-2xs text-muted-foreground">{REVIEW_LIMITS.note - text.length}</span>}
+              <button type="button" onClick={() => set(items.filter((_, j) => j !== i), Math.max(0, i - 1))} className="flex size-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground opacity-60 hover:bg-accent hover:text-foreground hover:opacity-100 focus-visible:opacity-100" aria-label={pt('Remove “{text}”', { text: text || String(i + 1) })}>
                 <X className="size-3.5" />
               </button>
             </li>

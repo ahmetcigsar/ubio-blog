@@ -28,7 +28,7 @@ const pings = indexNowLog();
   </fieldset>
   <fieldset class="grid gap-3 border-t pt-5">
     <legend class="mb-2 text-sm font-semibold">IndexNow</legend>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="indexNow" checked={c.indexNow} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Report changed pages to search engines right away<0>Published and updated posts are reported to Bing, Yandex, Seznam and Naver. Google does not use this protocol; it reads the sitemap.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="indexNow" checked={c.indexNow} class="mt-0.5 size-4" /><span class="grid"><Rich text={pt('Report changed pages to search engines right away<0>Published and updated posts are reported to Bing, Yandex, Seznam and Naver. Google does not use this protocol; it reads the sitemap.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
     <p class="text-xs text-muted-foreground"><Rich text={pt('Key file: <0>{INDEXNOW_KEY_PATH}</0>', { INDEXNOW_KEY_PATH })} tags={[{ is: 'a', href: INDEXNOW_KEY_PATH, target: '_blank', rel: 'noopener' }]} /></p>
   </fieldset>
   <div><button class="btn">{pt('Save')}</button></div>

@@ -26,7 +26,7 @@ const n = (x: number) => x.toLocaleString(panelTag());
     groups.map((g) => (
       <div class="mt-3">
         <h3 class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          {g.key === 'up' ? <ArrowUpRight className="size-3.5 text-read" /> : <ArrowDownRight className="size-3.5 text-watch" />}{g.title}
+          {g.key === 'up' ? <ArrowUpRight className="size-3.5 text-success" /> : <ArrowDownRight className="size-3.5 text-destructive" />}{g.title}
         </h3>
         {g.rows.length === 0 ? (
           <p class="mt-1.5 text-sm text-muted-foreground">{g.empty}</p>
@@ -39,7 +39,7 @@ const n = (x: number) => x.toLocaleString(panelTag());
                     <span class="block truncate text-sm font-medium">{r.name}</span>
                     <span class="tnum text-xs text-muted-foreground">{r.isNew ? pt('new · {n} {n|view|views}', { n: n(r.n) }) : pt('{from} → {to}', { from: n(r.prev), to: n(r.n) })}</span>
                   </span>
-                  <span class:list={['tnum shrink-0 rounded-full px-2 text-xs font-semibold leading-5', r.delta > 0 ? 'bg-read/12 text-read' : 'bg-watch/12 text-watch']}>{r.delta > 0 ? '+' : '−'}{n(Math.abs(r.delta))}</span>
+                  <span class:list={['tnum shrink-0 rounded-full px-2 text-xs font-semibold leading-5', r.delta > 0 ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive']}>{r.delta > 0 ? '+' : '−'}{n(Math.abs(r.delta))}</span>
                 </a>
               </li>
             ))}

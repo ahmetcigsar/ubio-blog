@@ -43,7 +43,7 @@ const ai = aiReady();
 <nav class="flex flex-wrap gap-1" aria-label={pt('Type')}>
   {BULK_TABS.map((t) => (
     <a href={link({ type: t.key, page: null })} aria-current={t.key === tab ? 'page' : undefined}
-      class:list={['rounded-lg px-3 py-1.5 text-sm no-underline', t.key === tab ? 'bg-card font-medium shadow-tile dark:bg-white/8' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>{t.label}</a>
+      class:list={['rounded-lg px-3 py-1.5 text-sm no-underline pointer-coarse:py-2.5', t.key === tab ? 'bg-selected font-medium shadow-sm' : 'text-muted-foreground hover:bg-accent hover:text-foreground']}>{t.label}</a>
   ))}
 </nav>
 
@@ -54,7 +54,7 @@ const ai = aiReady();
     <div class="field"><label for="dil">{pt('Language')}</label><select id="dil" name="lang">{langs.map((l) => <option value={l.code} selected={l.code === lang}>{l.label}</option>)}</select></div>
   )}
   <div class="field min-w-[14rem] flex-1"><label for="ara">{pt('Search ##verb')}</label><input id="ara" name="q" type="search" value={q} placeholder={placeholder} /></div>
-  <label class="flex h-9 items-center gap-2 text-sm"><input type="checkbox" name="missing" value="1" checked={missing} class="size-4 accent-[var(--write)]" />{tab === 'images' ? pt('Only without alt text') : pt('Only missing')}</label>
+  <label class="check"><input type="checkbox" name="missing" value="1" checked={missing} class="size-4" />{tab === 'images' ? pt('Only without alt text') : pt('Only missing')}</label>
   <button class="btn ghost">{pt('Filter ##verb')}</button>
 </form>
 
@@ -73,24 +73,24 @@ const ai = aiReady();
   {total === 0 && <p class="px-5 py-6 text-sm text-muted-foreground">{pt('No {noun}.', { noun })}</p>}
 
   {tab === 'posts' && posts.length > 0 && (
-    <div class="overflow-x-auto">
-      <table class="w-full min-w-[56rem] text-sm">
+    <div class="md:overflow-x-auto">
+      <table class="kart-tablo w-full text-sm md:min-w-[56rem]">
         <thead class="text-start text-xs text-muted-foreground">
           <tr><th class="px-5 py-2 font-medium">{pt('Post')}</th><th class="px-2 py-2 font-medium">{pt('Search title')}</th><th class="px-2 py-2 font-medium">{pt('Search description')}</th><th class="px-2 py-2 font-medium">{pt('Focus keyword')}</th><th class="px-2 py-2 text-center font-medium" title={pt('Hide from search engines')}>noindex</th><th class="px-5 py-2 text-end font-medium">{pt('Rating')}</th></tr>
         </thead>
         <tbody class="divide-y align-top">
           {posts.map((r) => { const key = `${r.postId}:${r.locale}`; return (
             <tr>
-              <td class="w-[16rem] max-w-[16rem] px-5 py-2.5">
+              <td class="px-5 py-2.5 md:w-[16rem] md:max-w-[16rem]">
                 <input type="hidden" name="row" value={key} />
-                <a href={adm(`/posts/${r.postId}`)} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a>
+                <a href={adm(`/posts/${r.postId}`)} class="line-clamp-2 font-medium no-underline hover:underline pointer-coarse:py-2.5">{r.title}</a>
                 {r.status !== 'published' && <span class="text-xs text-muted-foreground">{pt('Draft')}</span>}
               </td>
-              <td class="px-2 py-2"><input name={`t:${key}`} value={r.seoTitle} maxlength="120" placeholder={r.title} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={r.locale} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
-              <td class="px-2 py-2"><textarea name={`d:${key}`} maxlength="300" rows="2" placeholder={r.excerpt.slice(0, 160) || pt('Generated from the start of the post')} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={r.locale}>{r.seoDescription}</textarea><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
-              <td class="w-[11rem] px-2 py-2"><input name={`k:${key}`} value={r.focusKeyword} maxlength="200" placeholder="—" class="input h-9 w-full text-sm" lang={r.locale} /></td>
-              <td class="px-2 py-2 text-center"><input type="checkbox" name={`n:${r.postId}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={pt('{title}: hide from search engines', { title: r.title })} /></td>
-              <td class="px-5 py-2.5 text-end">{r.score === null ? <span class="text-xs text-muted-foreground">—</span> : <span class="tnum inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"><span class="size-2 rounded-full" style={`background:${TONE[scoreTone(r.score)]}`}></span>{r.score}</span>}</td>
+              <td class="px-2 py-2" data-ad={pt('Search title')}><input aria-label={pt('Search title')} name={`t:${key}`} value={r.seoTitle} maxlength="120" placeholder={r.title} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={r.locale} /><span class="tnum text-2xs text-muted-foreground"></span></td>
+              <td class="px-2 py-2" data-ad={pt('Search description')}><textarea aria-label={pt('Search description')} name={`d:${key}`} maxlength="300" rows="2" placeholder={r.excerpt.slice(0, 160) || pt('Generated from the start of the post')} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={r.locale}>{r.seoDescription}</textarea><span class="tnum text-2xs text-muted-foreground"></span></td>
+              <td class="px-2 py-2 md:w-[11rem]" data-ad={pt('Focus keyword')}><input aria-label={pt('Focus keyword')} name={`k:${key}`} value={r.focusKeyword} maxlength="200" placeholder="—" class="input h-9 w-full text-sm" lang={r.locale} /></td>
+              <td class="px-2 py-2 text-center" data-ad={pt('Hide from search engines')} data-yan><label class="-m-2 inline-grid place-items-center p-2"><input type="checkbox" name={`n:${r.postId}`} checked={r.noindex} class="mt-2.5 size-4 pointer-coarse:size-6" aria-label={pt('{title}: hide from search engines', { title: r.title })} /></label></td>
+              <td class="px-5 py-2.5 text-end" data-ad={pt('SEO score')} data-yan>{r.score === null ? <span class="text-xs text-muted-foreground">—</span> : <span class="tnum inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"><span class="size-2 rounded-full" style={`background:${TONE[scoreTone(r.score)]}`}></span>{r.score}</span>}</td>
             </tr>
           ); })}
         </tbody>
@@ -99,22 +99,22 @@ const ai = aiReady();
   )}
 
   {pagesTab.length > 0 && (
-    <div class="overflow-x-auto">
-      <table class="w-full min-w-[52rem] text-sm">
+    <div class="md:overflow-x-auto">
+      <table class="kart-tablo w-full text-sm md:min-w-[52rem]">
         <thead class="text-start text-xs text-muted-foreground">
           <tr><th class="px-5 py-2 font-medium">{pt('Page')}</th><th class="px-2 py-2 font-medium">{pt('Search title')}</th><th class="px-2 py-2 font-medium">{pt('Search description')}</th><th class="px-5 py-2 text-center font-medium" title={pt('Hide from search engines')}>noindex</th></tr>
         </thead>
         <tbody class="divide-y align-top">
           {pagesTab.map((r) => (
             <tr>
-              <td class="w-[14rem] max-w-[14rem] px-5 py-2.5">
+              <td class="px-5 py-2.5 md:w-[14rem] md:max-w-[14rem]">
                 <input type="hidden" name="row" value={r.key} />
-                {r.editHref ? <a href={r.editHref} class="line-clamp-2 font-medium no-underline hover:underline">{r.title}</a> : <span class="line-clamp-2 font-medium">{r.title}</span>}
+                {r.editHref ? <a href={r.editHref} class="line-clamp-2 font-medium no-underline hover:underline pointer-coarse:py-2.5">{r.title}</a> : <span class="line-clamp-2 font-medium">{r.title}</span>}
                 <span class="block truncate text-xs text-muted-foreground">{r.meta}</span>
               </td>
-              <td class="px-2 py-2"><input name={`t:${r.key}`} value={r.seoTitle} maxlength="120" placeholder={r.key.startsWith('free:') ? r.title : r.meta} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={lang} /><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
-              <td class="px-2 py-2"><textarea name={`d:${r.key}`} maxlength="300" rows="2" placeholder={r.autoDescription} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={lang}>{r.seoDescription}</textarea><span class="tnum text-[0.7rem] text-muted-foreground"></span></td>
-              <td class="px-5 py-2 text-center"><input type="checkbox" name={`n:${r.key}`} checked={r.noindex} class="mt-2.5 size-4 accent-[var(--write)]" aria-label={pt('{title}: hide from search engines', { title: r.title })} /></td>
+              <td class="px-2 py-2" data-ad={pt('Search title')}><input aria-label={pt('Search title')} name={`t:${r.key}`} value={r.seoTitle} maxlength="120" placeholder={r.key.startsWith('free:') ? r.title : r.meta} data-fit={TITLE_MAX} class="input bulk-field h-9 w-full text-sm" lang={lang} /><span class="tnum text-2xs text-muted-foreground"></span></td>
+              <td class="px-2 py-2" data-ad={pt('Search description')}><textarea aria-label={pt('Search description')} name={`d:${r.key}`} maxlength="300" rows="2" placeholder={r.autoDescription} data-fit={DESC_MAX} class="input bulk-field w-full text-sm leading-snug" lang={lang}>{r.seoDescription}</textarea><span class="tnum text-2xs text-muted-foreground"></span></td>
+              <td class="px-5 py-2 text-center" data-ad={pt('Hide from search engines')} data-yan><label class="-m-2 inline-grid place-items-center p-2"><input type="checkbox" name={`n:${r.key}`} checked={r.noindex} class="mt-2.5 size-4 pointer-coarse:size-6" aria-label={pt('{title}: hide from search engines', { title: r.title })} /></label></td>
             </tr>
           ))}
         </tbody>
@@ -144,7 +144,7 @@ const ai = aiReady();
   )}
 
   {total > 0 && (
-    <div class="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t bg-card/95 px-5 py-3 backdrop-blur">
+    <div class="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t bg-card/90 px-5 py-3 backdrop-blur">
       <button class="btn">{pt('Save changes')}</button>
       {pages > 1 && (
         <nav class="flex items-center gap-2 text-sm" aria-label={pt('Page')}>
@@ -200,3 +200,17 @@ const ai = aiReady();
     el.addEventListener('input', () => update(el));
   }
 </script>
+
+<style>
+  /* Telefonda tablo yana kaymaz: her satır bir kart olur, sütun başlıkları alanların üstüne yazılır. */
+  @media (max-width: 47.99rem) {
+    .kart-tablo, .kart-tablo :is(tbody, tr, td) { display: block; }
+    .kart-tablo thead { display: none; }
+    .kart-tablo tr { padding: 0.5rem 1.25rem 0.875rem; }
+    .kart-tablo td { padding: 0.375rem 0; text-align: start; }
+    .kart-tablo td[data-ad]::before { content: attr(data-ad); display: block; margin-bottom: 0.25rem; font-size: 0.75rem; color: var(--muted-foreground); }
+    .kart-tablo td[data-yan] { display: flex; align-items: center; justify-content: space-between; min-height: 2.5rem; }
+    .kart-tablo td[data-yan]::before { margin: 0; }
+    .kart-tablo td[data-yan] input { margin: 0; }
+  }
+</style>

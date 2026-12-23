@@ -44,7 +44,7 @@ export const loginHeading = (look: LoginLook) => (look.heading === 'greet' ? gre
 /** Sayfanın tek rengi: sitenin vurgusu olan bölüm rengi ya da kendi tonları; bölüm renkleri seçiliyse null. */
 function toneOf(look: LoginLook): { key: string; light?: string; dark?: string } | null {
   if (look.tone === 'sections') return null;
-  const own = (color: string) => ({ key: 'custom', ...accentTones({ accent: 'custom', customColor: color }, '#ffffff', '#121422') });
+  const own = (color: string) => ({ key: 'custom', ...accentTones({ accent: 'custom', customColor: color }, '#ffffff', '#171a26') });
   if (look.tone === 'custom') return own(look.color);
   const site = appearance(defaultLocale());
   if (site.accent === 'custom') return own(getSettings().accentColor ?? '');

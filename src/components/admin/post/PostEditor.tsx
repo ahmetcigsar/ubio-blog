@@ -6,7 +6,7 @@ import { mergeSaved } from './merge';
 import { api } from '@/components/admin/api';
 import { aiRequest } from './ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, Check as CheckIcon, Columns2, ExternalLink, Eye, Focus, Languages, Loader2, PanelRight, PenLine, RotateCcw, SlidersHorizontal, Trash2, WandSparkles } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check as CheckIcon, Columns2, ExternalLink, Focus, Languages, Loader2, PanelRight, PenLine, RotateCcw, Trash2, WandSparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PostSnapshot, ReviewDraft } from '@/lib/server/admin';
 import type { ReviewCategoryOption } from '@/lib/server/reviews';
@@ -41,6 +41,7 @@ import { emptyAltImages, emptyHeadings, importMarkdown, replaceLinkTarget, revea
 import type { LinkIssue } from '@/lib/server/link-check';
 import { analyzeSeo, scoreTone } from '@/lib/seo-analysis';
 import { defaultLocale } from '@/lib/locale';
+import { EditorSettings, EditorSwitch } from '../EditorSettings';
 import { LocaleTabs, type AdminLanguage } from '../LocaleTabs';
 import type { IndexState, KeywordRank, LinkTarget, SearchQuery, SeoChange } from './SeoPanel';
 
@@ -277,7 +278,9 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
   // Odak modu: yan menü, ayarlar ve dil sekmeleri gizlenir; imleç satırı ekranın ortasında kalır.
   const [zen, setZen] = useState(false);
   // Dar ekranda tek sütun vardır: yazı, önizleme ve ayarlar arasında bu sekmeyle geçilir (geniş ekranda etkisizdir).
-  const [narrowView, setNarrowView] = useState<'write' | 'preview' | 'settings'>('write');
+  const [narrowView, setNarrowView] = useState<'write' | 'preview'>('write');
+  // Dar ekranda alttan açılan ayarlar.
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [upload, setUpload] = useState<{ file: File; purpose: 'body' | 'cover'; insert?: (md: string) => void } | null>(null);
   const [library, setLibrary] = useState<{ purpose: 'body' | 'cover' | 'social'; insert?: (md: string) => void } | null>(null);
   const [templates, setTemplates] = useState<{ insert: (md: string) => void } | null>(null);
@@ -743,7 +746,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
   const openSeo = () => {
     setZen(false);
     setShowSettings(true);
-    setNarrowView('settings');
+    setSettingsOpen(true);
     setSettingsTab('seo');
     setTimeout(() => document.getElementById('seo-analizi')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
@@ -756,8 +759,8 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
     : savedStatus === 'draft'
       ? { label: id ? pt('Draft') : pt('New'), tone: 'var(--muted-foreground)' }
       : scheduled
-        ? { label: pt('Scheduled · {savedPublishedAt}', { savedPublishedAt: shortDate(savedPublishedAt) }), tone: 'var(--signal)' }
-        : { label: pt('Published'), tone: 'var(--read)' };
+        ? { label: pt('Scheduled · {savedPublishedAt}', { savedPublishedAt: shortDate(savedPublishedAt) }), tone: 'var(--info)' }
+        : { label: pt('Published'), tone: 'var(--success)' };
   const indicator = trashed
     ? pt('Restore it to edit')
     : saving
@@ -785,15 +788,22 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
   };
   const areaSetters = useMemo(() => Object.fromEntries(codes.map((l) => [l, (el: HTMLTextAreaElement | null) => void (areas.current[l] = el)])), [codes]);
   const jump = (offset: number) => {
-    const el = areas.current[locale];
-    if (!el) return;
-    el.focus();
-    el.setSelectionRange(offset, offset);
-    revealCaret(el, offset, true);
+    // Dar ekranda ayarlar metnin üstünü örter ve kapanırken odağı geri alır: önce kapanması beklenir.
+    const wait = settingsOpen ? 250 : 0;
+    setSettingsOpen(false);
+    setNarrowView('write');
+    setTimeout(() => {
+      const el = areas.current[locale];
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(offset, offset);
+      revealCaret(el, offset, true);
+    }, wait);
   };
   /** Bir dildeki metinde bir yere gider (dil değişirse alan çizildikten sonra); görselse ayar penceresini de açar. */
   const jumpTo = (l: Locale, offset: number, openImage = false) => {
     setZen(false);
+    setSettingsOpen(false);
     setNarrowView('write');
     if (mode === 'translate' && l !== locale && l !== source) changeMode('write');
     if (mode !== 'translate') setLocale(l);
@@ -820,7 +830,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
       }
     };
     return (
-      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[color:var(--caution)]/40 bg-[color:var(--caution)]/8 px-3 py-2 text-sm" role="status">
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border ton-caution kutu-ton px-3 py-2 text-sm" role="status">
         <span className="min-w-0 flex-1">{pt('The {src} text changed after this translation; review the translation.', { src })}</span>
         {mode !== 'translate' && (
           <Button size="sm" variant="ghost" onClick={() => { setSource(defaultLocale()); setLocale(l); changeMode('translate'); }}>{pt('Open side by side')}</Button>
@@ -913,12 +923,12 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
     }
     if (state.review?.on) {
       // İnceleme: puansız inceleme listelerde ve arama sonuçlarında yıldızsız görünür.
-      if (!state.review.rating) out.push({ tone: 'warn', label: pt('The review has no rating'), hint: pt('Without a rating the stars are not shown, and search engines get no review data.'), action: { label: pt('Show ##verb'), run: () => { setShowSettings(true); setSettingsTab('yazi'); setNarrowView('settings'); } } });
+      if (!state.review.rating) out.push({ tone: 'warn', label: pt('The review has no rating'), hint: pt('Without a rating the stars are not shown, and search engines get no review data.'), action: { label: pt('Show ##verb'), run: () => { setShowSettings(true); setSettingsTab('yazi'); setSettingsOpen(true); } } });
       if (!state.review.categoryId) out.push({ tone: 'info', label: pt('The review has no review category'), hint: pt('It is listed on the Reviews page, but under no category.') });
       // Kısa hüküm kartlarda ve kutunun başında görünür; yoksa kartta yazının özeti çıkar.
       for (const l of languages) {
         const d = state.drafts[l.code];
-        if (d?.title.trim() && !d.reviewVerdict?.trim()) out.push({ tone: 'warn', label: pt('{name}: the review has no short verdict', { name: l.name }), hint: pt('Readers see it first, in the review box and on the review cards.'), action: { label: pt('Show ##verb'), run: () => { setShowSettings(true); setSettingsTab('yazi'); setNarrowView('settings'); } } });
+        if (d?.title.trim() && !d.reviewVerdict?.trim()) out.push({ tone: 'warn', label: pt('{name}: the review has no short verdict', { name: l.name }), hint: pt('Readers see it first, in the review box and on the review cards.'), action: { label: pt('Show ##verb'), run: () => { setShowSettings(true); setSettingsTab('yazi'); setSettingsOpen(true); } } });
       }
       const cat = reviewCategories.find((c) => c.id === state.review!.categoryId);
       const unscored = cat ? cat.criteria.filter((c) => !state.review!.scores[c.id]).length : 0;
@@ -954,7 +964,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
   return (
     <>
       {/* Üst çubuk */}
-      <div className={cn('sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md transition-opacity sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-8 lg:px-8', zen && 'border-transparent opacity-40 hover:opacity-100 focus-within:opacity-100')}>
+      <div className={cn('sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur-md transition-opacity sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-8 lg:px-8', zen && 'border-transparent opacity-40 hover:opacity-100 focus-within:opacity-100')}>
         <a href={adm('/posts')} className="-ms-1.5 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:ms-0 sm:size-8" aria-label={pt('Back to posts')} title={pt('Posts')}>
           <ArrowLeft className="size-4" />
         </a>
@@ -1023,7 +1033,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
       </div>
 
       {trashed && (
-        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-3 text-sm" role="alert">
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border ton-destructive kutu-ton px-4 py-3 text-sm" role="alert">
           <Trash2 className="size-4 shrink-0 text-destructive" />
           <span className="flex-1">{pt('This post is in the trash and is not shown on the site. {v1}', { v1: initial.deletedAt && pt('It will be permanently deleted on {v1}.', { v1: new Intl.DateTimeFormat(panelTag(), { day: 'numeric', month: 'long' }).format(new Date(new Date(initial.deletedAt).getTime() + trashDays * 86_400_000)) }) })}</span>
           <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmPurge(true)}>{pt('Delete permanently')}</Button>
@@ -1031,21 +1041,21 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
         </div>
       )}
       {signedOut && (
-        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-3 text-sm" role="alert">
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border ton-destructive kutu-ton px-4 py-3 text-sm" role="alert">
           <span className="flex-1">{pt('Your session has ended. What you wrote is kept in this browser; sign in from a new tab, then save here.')}</span>
           <Button size="sm" variant="outline" asChild><a href={adm('/login')} target="_blank" rel="noopener">{pt('Sign in')}</a></Button>
           <Button size="sm" onClick={() => save({ manual: true })} disabled={saving}>{pt('Try again')}</Button>
         </div>
       )}
       {conflict && (
-        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-3 text-sm" role="alert">
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border ton-destructive kutu-ton px-4 py-3 text-sm" role="alert">
           <span className="flex-1">{pt('This post was changed in another tab or on another device. Refresh the page to see that version (the text here is backed up in the browser), or overwrite it with the one here.')}</span>
           <Button size="sm" variant="outline" onClick={() => location.reload()}>{pt('Refresh the page')}</Button>
           <Button size="sm" onClick={() => save({ manual: true, force: true })} disabled={saving}>{pt('Overwrite')}</Button>
         </div>
       )}
       {restore && !trashed && (
-        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-signal/40 bg-signal/8 px-4 py-3 text-sm">
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border ton-info kutu-ton px-4 py-3 text-sm">
           <span className="flex-1">
             {restore.where === 'server'
               ? pt('There are unpublished changes kept on {v1}.', { v1: clock(new Date(restore.at)) })
@@ -1079,7 +1089,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
         </div>
       )}
       {newsletter && announceAfter && savedStatus === 'published' && state.announce && !notified && !trashed && (
-        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm">
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm">
           <span className="flex-1">
             {pt('{v1} goes out {v2}{v3}.{v4}', { v1: digest ? pt('The post, with the digest') : pt('Announcement to subscribers'), v2: new Date(announceAfter).getTime() > Date.now() ? pt('after {v1}', { v1: clock(new Date(announceAfter)) }) : pt('within a few minutes'), v3: subscribers > 0 ? pt(' ({n} {n|subscriber|subscribers})', { n: subscribers.toLocaleString(panelTag()) }) : '', v4: digest ? pt(' The digest is prepared with the text as it is that day.') : pt(' Updating the post restarts the waiting time.') })}
           </span>
@@ -1087,34 +1097,13 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
         </div>
       )}
 
-      {!zen && (
-        <div className="mb-5 lg:hidden">
-          <Segmented
-            label={pt('View')}
-            value={narrowView}
-            onChange={(v) => {
-              setNarrowView(v);
-              window.scrollTo({ top: 0 });
-            }}
-            options={[
-              { value: 'write', label: <><PenLine className="size-3.5" /><span className="lg:max-xl:sr-only">{pt('Write')}</span></> },
-              { value: 'preview', label: <><Eye className="size-3.5" />{pt('Preview')}</> },
-              { value: 'settings', label: <><SlidersHorizontal className="size-3.5" />{pt('Settings')}</> },
-            ]}
-          />
-        </div>
-      )}
-
-      {narrowView === 'preview' && (
-        <div className="lg:hidden"><Preview title={cur.title} body={cur.body} lang={locale} dir={dirOf(locale)} {...previewProps} /></div>
-      )}
-
-      <div className={cn('grid gap-8', showSettings && !zen && 'lg:grid-cols-[minmax(0,1fr)_19rem]', trashed && 'pointer-events-none opacity-60')} inert={trashed || undefined}>
-        <div className={cn('min-w-0', narrowView !== 'write' && 'hidden lg:block')}>
-          {mode !== 'translate' && !zen && (
-            <div className="mb-5 flex flex-wrap items-center gap-3">
-              <LocaleTabs languages={languages} value={locale} onChange={setLocale} filled={filled} stale={(c) => stale.includes(c)} />
-              {!filled(locale) && codes.some(filled) && (
+      <div className={cn('grid gap-8', showSettings && !zen && 'lg:grid-cols-[minmax(0,1fr)_19rem]')}>
+        <div className="min-w-0">
+          {!zen && (
+            // Diller ile (dar ekranda) önizleme ve ayar düğmeleri tek satırdadır.
+            <div className={cn('mb-4 flex items-center gap-2 sm:mb-5 sm:gap-3', mode === 'translate' && 'lg:hidden')}>
+              {mode !== 'translate' && <div className="min-w-0 overflow-x-auto [scrollbar-width:none]"><LocaleTabs languages={languages} value={locale} onChange={setLocale} filled={filled} stale={(c) => stale.includes(c)} /></div>}
+              {mode !== 'translate' && !trashed && !filled(locale) && codes.some(filled) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1127,9 +1116,15 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
                   {pt('Translate side by side with another language')}
                 </button>
               )}
-              {!filled(locale) && translateButton(codes.find((l) => l !== locale && filled(l)) ?? defaultLocale(), locale)}
+              {mode !== 'translate' && !trashed && !filled(locale) && <div className="max-lg:hidden">{translateButton(codes.find((l) => l !== locale && filled(l)) ?? defaultLocale(), locale)}</div>}
+              <EditorSwitch preview={narrowView === 'preview'} onPreview={() => { setNarrowView((v) => (v === 'preview' ? 'write' : 'preview')); window.scrollTo({ top: 0 }); }} onSettings={() => setSettingsOpen(true)} disabled={trashed} />
             </div>
           )}
+          {narrowView === 'preview' && (
+            <div className="lg:hidden"><Preview title={cur.title} body={cur.body} lang={locale} dir={dirOf(locale)} {...previewProps} /></div>
+          )}
+          <div className={cn(narrowView === 'preview' && 'hidden lg:block', trashed && 'pointer-events-none opacity-60')} inert={trashed || undefined}>
+          {mode !== 'translate' && !zen && !filled(locale) && <div className="mb-4 empty:hidden lg:hidden">{translateButton(codes.find((l) => l !== locale && filled(l)) ?? defaultLocale(), locale)}</div>}
           {mode !== 'translate' && !zen && staleNote(locale)}
           {mode === 'write' && <div className={cn('mx-auto', zen ? 'max-w-[40rem] pt-[12dvh] pb-[40dvh]' : 'max-w-[46rem]')}>{pane(locale, { autoFocus: !initial.id, starter: true })}</div>}
           {mode === 'split' && (
@@ -1151,11 +1146,11 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
               </div>
             </div>
           )}
+          </div>
         </div>
 
         {!zen && (
-          <aside className={cn(narrowView === 'settings' ? 'block' : 'hidden', showSettings ? 'lg:block' : 'lg:hidden')} aria-label={pt('Post settings')}>
-            <div className="lg:sticky lg:top-[4.75rem] lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto lg:pb-4">
+          <EditorSettings title={pt('Post settings')} open={settingsOpen} onClose={() => setSettingsOpen(false)} docked={showSettings} inert={trashed}>
               <Settings
                 tab={settingsTab}
                 onTab={setSettingsTab}
@@ -1212,8 +1207,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
                 onDelete={id ? () => setConfirmTrash(true) : undefined}
                 onRevisions={id ? () => setShowRevisions(true) : undefined}
               />
-            </div>
-          </aside>
+          </EditorSettings>
         )}
       </div>
 

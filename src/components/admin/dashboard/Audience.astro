@@ -27,7 +27,7 @@ const hours = (h: number) => (h < 1 ? pt('under 1 hour') : h < 48 ? pt('{n} {n|h
     <ol class="flex h-10 w-32 items-end gap-[3px]" aria-label={pt('New subscribers in the last 12 weeks')}>
       {data.weekly.map((n, i) => (
         <li class="flex h-full flex-1 items-end" title={`${12 - i === 1 ? pt('This week') : pt('{v1} {v1|week|weeks} ago', { v1: 12 - i - 1 })}: ${n}`}>
-          <span class="w-full rounded-sm bg-read/45" style={`height:${Math.max(n ? 12 : 4, Math.round((n / max) * 100))}%`}></span>
+          <span class="w-full rounded-sm bg-read/40" style={`height:${Math.max(n ? 12 : 4, Math.round((n / max) * 100))}%`}></span>
           <span class="sr-only">{n}</span>
         </li>
       ))}

@@ -103,7 +103,7 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
 <section class={`${card} grid gap-5`} aria-labelledby="yz-gorunurluk">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h2 id="yz-gorunurluk" class="text-sm font-semibold"><Rich text={pt('Visibility <0>· last {days} days</0>', { days })} tags={[{ is: 'span', class: 'font-normal text-muted-foreground' }]} /></h2>
-    <nav class="flex gap-1" aria-label={pt('Period')}>{[7, 30, 90].map((n) => <a href={adm(`/seo?section=ai&days=${n}`)} aria-current={n === days ? 'page' : undefined} class:list={['rounded-md px-2.5 py-1 text-xs no-underline', n === days ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{pt('{n} days', { n })}</a>)}</nav>
+    <nav class="flex gap-1" aria-label={pt('Period')}>{[7, 30, 90].map((n) => <a href={adm(`/seo?section=ai&days=${n}`)} aria-current={n === days ? 'page' : undefined} class:list={['pointer-coarse:grid pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:place-items-center rounded-md px-2.5 py-1 text-xs no-underline', n === days ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground']}>{pt('{n} days', { n })}</a>)}</nav>
   </div>
   <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
     {STATS.map((x) => {
@@ -224,8 +224,8 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
       }[g];
       return (
         <label class="flex items-start gap-2.5 text-sm">
-          <input type="checkbox" name={`allow_${g}`} checked={!c.ai.block[g]} class="mt-0.5 size-4 accent-[var(--write)]" />
-          <span class="grid gap-0.5">{text.label}<span class="text-xs text-muted-foreground">{text.hint}</span><code class="text-[0.7rem] text-muted-foreground">{AI_BOT_GROUPS[g].join(', ')}</code></span>
+          <input type="checkbox" name={`allow_${g}`} checked={!c.ai.block[g]} class="mt-0.5 size-4" />
+          <span class="grid gap-0.5">{text.label}<span class="text-xs text-muted-foreground">{text.hint}</span><code class="text-2xs text-muted-foreground">{AI_BOT_GROUPS[g].join(', ')}</code></span>
         </label>
       );
     })}
@@ -234,10 +234,10 @@ const short = (p: string) => (p.length > 48 ? `${p.slice(0, 47)}…` : p);
 
   <fieldset class="grid scroll-mt-20 gap-3 border-t pt-5" id="okunabilirlik">
     <legend class="mb-2 text-sm font-semibold">{pt('Readability')}</legend>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="llmsTxt" checked={c.llmsTxt} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('/llms.txt<0>Says in short Markdown who the site is for and what it is about, with a list of posts (llmstxt.org). Posts kept out of the index are left out.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} />{c.llmsTxt && <a href="/llms.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs">/llms.txt<ExternalLink className="size-3" /></a>}</span></label>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="llmsFull" checked={c.ai.llmsFull} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('/llms-full.txt<0>The full text of indexed posts in one file, with their short answers. /llms.txt links to it.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} />{c.ai.llmsFull && <a href="/llms-full.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs">/llms-full.txt<ExternalLink className="size-3" /></a>}</span></label>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="markdown" checked={c.ai.markdown} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Markdown version of posts<0>Adding .md to a post’s address opens clean text without menus (with author, date and short answer). The page links to it; it is not indexed itself.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
-    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="showSummary" checked={c.ai.showSummary} class="mt-0.5 size-4 accent-[var(--write)]" /><span class="grid"><Rich text={pt('Show the short answer on the site too<0>The post’s short answer appears above the text as a highlighted introduction. Even when off, it is included in the Markdown version, llms-full.txt and the schema (abstract).</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="llmsTxt" checked={c.llmsTxt} class="mt-0.5 size-4" /><span class="grid"><Rich text={pt('/llms.txt<0>Says in short Markdown who the site is for and what it is about, with a list of posts (llmstxt.org). Posts kept out of the index are left out.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} />{c.llmsTxt && <a href="/llms.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs">/llms.txt<ExternalLink className="size-3" /></a>}</span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="llmsFull" checked={c.ai.llmsFull} class="mt-0.5 size-4" /><span class="grid"><Rich text={pt('/llms-full.txt<0>The full text of indexed posts in one file, with their short answers. /llms.txt links to it.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} />{c.ai.llmsFull && <a href="/llms-full.txt" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs">/llms-full.txt<ExternalLink className="size-3" /></a>}</span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="markdown" checked={c.ai.markdown} class="mt-0.5 size-4" /><span class="grid"><Rich text={pt('Markdown version of posts<0>Adding .md to a post’s address opens clean text without menus (with author, date and short answer). The page links to it; it is not indexed itself.</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
+    <label class="flex items-start gap-2.5 text-sm"><input type="checkbox" name="showSummary" checked={c.ai.showSummary} class="mt-0.5 size-4" /><span class="grid"><Rich text={pt('Show the short answer on the site too<0>The post’s short answer appears above the text as a highlighted introduction. Even when off, it is included in the Markdown version, llms-full.txt and the schema (abstract).</0>')} tags={[{ is: 'span', class: 'text-xs text-muted-foreground' }]} /></span></label>
   </fieldset>
   <div><button class="btn">{pt('Save')}</button></div>
 </form>

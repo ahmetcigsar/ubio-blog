@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 
 export interface MessageRow { key: string; own: string; en: string; file: string | null; value: string | null }
 
-const field = 'w-full rounded-md border border-input bg-card px-3 py-2 text-[0.9375rem] leading-relaxed shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25';
+const field = 'w-full rounded-md border border-field bg-card px-3 py-2 text-base leading-relaxed shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60';
 
 /** Anahtarların gruplanması: ilk parça bilinen bir ad alanıysa o, değilse "Genel". */
 const GROUPS: Record<string, string> = {
@@ -89,7 +89,7 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="ghost" size="sm" asChild><a href={adm('/languages')}><ArrowLeft />{pt('Languages')}</a></Button>
-        <span className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
+        <span className="flex items-center gap-2 text-ui text-muted-foreground">
           <Progress value={(done / Math.max(1, total)) * 100} className="h-1.5 w-32" aria-label={pt('Share translated')} />
           <span className="tnum">{pt('{done} / {total} texts translated', { done, total })}</span>
         </span>
@@ -117,7 +117,7 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
           <h2 className="text-sm font-semibold">
             <button type="button" aria-expanded={expanded} disabled={filter !== 'all' || Boolean(q.trim())}
               onClick={() => setOpenGroups((s) => { const n = new Set(s); if (n.has(g)) n.delete(g); else n.add(g); return n; })}
-              className={cn('flex min-h-11 w-full items-center gap-2 rounded-xl px-1 text-start disabled:cursor-default', !expanded && 'border bg-card px-4 shadow-tile hover:bg-accent')}>
+              className={cn('flex min-h-11 w-full items-center gap-2 rounded-lg px-1 text-start disabled:cursor-default', !expanded && 'border bg-card px-4 shadow-tile hover:bg-accent')}>
               <span className="flex-1">{g ? GROUPS[g] : pt('General')}</span>
               <span className="tnum text-xs font-normal text-muted-foreground">{missing > 0 ? <span className="font-semibold text-caution">{pt('{missing} missing ·', { missing })} </span> : null}{list.length}</span>
               {filter === 'all' && !q.trim() && <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', expanded && 'rotate-180')} />}
@@ -131,13 +131,13 @@ export default function MessageEditor({ code, name, dir, isDefault, rows: initia
               const long = r.en.length > 70;
               return (
                 <li key={r.key} className="grid gap-3 border-b px-4 py-3 last:border-b-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-                  <div className="min-w-0 text-[0.875rem]">
-                    <p className="font-mono text-[0.75rem] text-muted-foreground">{r.key}</p>
+                  <div className="min-w-0 text-sm">
+                    <p className="font-mono text-xs text-muted-foreground">{r.key}</p>
                     <p className="mt-1 whitespace-pre-line" lang={r.own ? panelLocale() : 'en'}>{r.own || r.en}</p>
                     {r.own && code !== 'en' && <p className="mt-0.5 whitespace-pre-line text-muted-foreground" lang="en">{r.en}</p>}
                     {vars.length > 0 && (
                       <p className="mt-1.5 flex flex-wrap gap-1">
-                        {vars.map((v) => <code key={v} className="rounded border px-1.5 py-0.5 text-[0.75rem]">{`{${v}}`}</code>)}
+                        {vars.map((v) => <code key={v} className="rounded-sm border px-1.5 py-0.5 text-xs">{`{${v}}`}</code>)}
                       </p>
                     )}
                   </div>

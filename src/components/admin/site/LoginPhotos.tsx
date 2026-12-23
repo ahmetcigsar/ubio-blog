@@ -47,15 +47,15 @@ export default function LoginPhotos({ initial }: { initial: Shot[] }) {
         {shots.map((s, i) => (
           <li key={s.id}>
             <button type="button" aria-pressed={i === at} aria-label={pt('Picture {n}', { n: i + 1 })} onClick={() => setAt(i)}
-              className={cn('block h-14 w-20 overflow-hidden rounded-lg border-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/45', i === at ? 'border-primary' : 'border-transparent opacity-70 hover:opacity-100')}>
+              className={cn('block h-14 w-20 overflow-hidden rounded-lg border-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60', i === at ? 'border-primary' : 'border-transparent opacity-70 hover:opacity-100')}>
               <img src={s.url} alt="" className="size-full object-cover" style={{ objectPosition: `${s.x}% ${s.y}%` }} />
             </button>
           </li>
         ))}
         {shots.length < LOGIN_PHOTOS_MAX && (
           <li>
-            <button type="button" onClick={() => setAdding(true)} className="grid h-14 min-w-20 place-items-center rounded-lg border border-dashed border-input px-3 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45">
-              <span className="flex items-center gap-1.5 text-[0.8125rem] font-medium"><Plus className="size-4" />{pt('Add a picture')}</span>
+            <button type="button" onClick={() => setAdding(true)} className="grid h-14 min-w-20 place-items-center rounded-lg border border-dashed border-input px-3 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60">
+              <span className="flex items-center gap-1.5 text-ui font-medium"><Plus className="size-4" />{pt('Add a picture')}</span>
             </button>
           </li>
         )}
@@ -63,7 +63,7 @@ export default function LoginPhotos({ initial }: { initial: Shot[] }) {
       {shot && (
         <div className="grid justify-items-start gap-2">
           <button type="button" onClick={point} onKeyDown={nudge} aria-label={pt('Focus point: {x}% across, {y}% down. Move it with the arrow keys.', { x: shot.x, y: shot.y })}
-            className="relative block max-w-full cursor-crosshair overflow-hidden rounded-lg border outline-none focus-visible:ring-[3px] focus-visible:ring-ring/45">
+            className="relative block max-w-full cursor-crosshair overflow-hidden rounded-lg border outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60">
             <img src={shot.url} alt="" draggable={false} className="block max-h-56 w-auto max-w-full" />
             <span className="pointer-events-none absolute size-7 -translate-1/2 rounded-full border-2 border-white bg-white/25 shadow-[0_0_0_1px_rgb(0_0_0/0.5)]" style={{ left: `${shot.x}%`, top: `${shot.y}%` }} />
           </button>

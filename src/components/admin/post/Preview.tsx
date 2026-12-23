@@ -51,7 +51,7 @@ export function Preview({ title, body, lang, dir, cover, date, tags, scrollRef, 
   }, [body, lang]);
 
   const words = wordCount(body);
-  const btn = (on: boolean) => cn('grid size-7 place-items-center rounded-md', on ? 'bg-card text-foreground shadow-sm dark:bg-white/12' : 'text-muted-foreground hover:text-foreground');
+  const btn = (on: boolean) => cn('grid size-7 place-items-center rounded-md', on ? 'bg-selected text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground');
 
   return (
     <div className="grid gap-2">
@@ -68,7 +68,7 @@ export function Preview({ title, body, lang, dir, cover, date, tags, scrollRef, 
           dir={dir}
           className={cn('yazi-onizleme mx-auto rounded-2xl border bg-card px-6 py-7 shadow-tile sm:px-9', device === 'mobile' && 'max-w-[390px] px-5 sm:px-5')}
         >
-          {cover && <img src={cover} alt="" className="mb-6 aspect-[1.91/1] w-full rounded-xl object-cover" />}
+          {cover && <img src={cover} alt="" className="mb-6 aspect-[1.91/1] w-full rounded-lg object-cover" />}
           <h1 className="onizleme-baslik">{title || <span className="text-muted-foreground">{pt('Untitled')}</span>}</h1>
           {intro !== undefined && intro && <p className="text-lg text-muted-foreground">{intro}</p>}
           {intro === undefined && <p className="onizleme-bilgi">

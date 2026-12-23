@@ -26,7 +26,7 @@ export function LocaleTabs({ languages, value, onChange, filled, stale, label = 
         value: l.code,
         label: (
           <span className={cn('flex items-center gap-1.5', !l.enabled && 'opacity-60')} title={stale?.(l.code) ? pt('Translation out of date: the source text has changed since') : l.enabled ? undefined : pt('This language is off on the site')}>
-            {filled && <span className={cn('size-1.5 rounded-full', stale?.(l.code) ? 'bg-[color:var(--caution)]' : filled(l.code) ? 'bg-read' : 'bg-muted-foreground/40')} />}
+            {filled && <span className={cn('size-1.5 rounded-full', stale?.(l.code) ? 'bg-caution' : filled(l.code) ? 'bg-success' : 'bg-muted-foreground/40')} />}
             {l.name}
           </span>
         ),

@@ -5,9 +5,8 @@ import { pt } from '../../lib/pt';
  * yanında nokta görünür. Sekmelerin içeriği components/admin/system altındadır; yalnızca açık olan çizilir.
  */
 import Admin from '../../layouts/Admin.astro';
-import SectionTabs from '../../components/admin/SectionTabs.astro';
+import Sections from '../../components/admin/Sections.astro';
 import { Activity, DatabaseBackup, Plug, Server as ServerIcon, Webhook } from 'lucide-react';
-import { adm } from '../../lib/admin-path';
 import { systemIssues, type SystemSection } from '../../lib/server/system';
 import Backup from '../../components/admin/system/Backup.astro';
 import Connections from '../../components/admin/system/Connections.astro';
@@ -15,29 +14,28 @@ import Integrations from '../../components/admin/system/Integrations.astro';
 import Server from '../../components/admin/system/Server.astro';
 import Status from '../../components/admin/system/Status.astro';
 
-const TABS: { key: SystemSection; label: string; icon: typeof Plug }[] = [
-  { key: 'status', label: pt('Status'), icon: Activity },
-  { key: 'integrations', label: pt('Integrations'), icon: Plug },
-  { key: 'backup', label: pt('Backup and data'), icon: DatabaseBackup },
-  { key: 'connections', label: pt('Webhooks and API'), icon: Webhook },
-  { key: 'server', label: pt('Server'), icon: ServerIcon },
+const TABS: { key: SystemSection; label: string; icon: typeof Plug; hint: string }[] = [
+  { key: 'status', label: pt('Status'), icon: Activity, hint: pt('What needs attention, errors, scheduled jobs') },
+  { key: 'integrations', label: pt('Integrations'), icon: Plug, hint: pt('Email, storage, AI, bot protection') },
+  { key: 'backup', label: pt('Backup and data'), icon: DatabaseBackup, hint: pt('Backups, export, how long data is kept') },
+  { key: 'connections', label: pt('Webhooks and API'), icon: Webhook, hint: pt('Keys and connections for other apps') },
+  { key: 'server', label: pt('Server'), icon: ServerIcon, hint: pt('Version, disk, environment') },
 ];
 const asked = Astro.url.searchParams.get('section');
 const tab = TABS.find((t) => t.key === asked)?.key ?? 'status';
+const explicit = Astro.url.searchParams.has('section') || Astro.request.method === 'POST';
 const issues = systemIssues();
 const dot = (key: SystemSection) => {
   const own = issues.filter((i) => i.section === key);
-  return own.length ? (own.some((i) => i.serious) ? 'var(--watch)' : 'var(--caution)') : null;
+  return own.length ? (own.some((i) => i.serious) ? 'var(--destructive)' : 'var(--caution)') : null;
 };
 ---
 <Admin title={pt('System')} current="sistem">
-  <SectionTabs tabs={TABS.map((t) => ({ href: adm(`/system?section=${t.key}`), label: t.label, icon: t.icon, current: t.key === tab, dot: dot(t.key) }))} />
-
-  <div class="grid gap-10">
+  <Sections base="/system" sections={TABS.map((t) => ({ ...t, slug: t.key, dot: dot(t.key), state: t.key === 'status' && issues.length ? String(issues.length) : undefined }))} current={tab} explicit={explicit} class="gap-10">
     {tab === 'status' && <Status issues={issues} />}
     {tab === 'integrations' && <Integrations />}
     {tab === 'backup' && <Backup />}
     {tab === 'connections' && <Connections />}
     {tab === 'server' && <Server />}
-  </div>
+  </Sections>
 </Admin>

@@ -36,6 +36,25 @@ These hold everywhere: visitor pages, the panel, the sign-in page, emails and th
 
 `tests/design.test.ts` fails when a stripe comes back.
 
+In the panel, colours and sizes come from `src/styles/admin.css`; the comment at the top of that file explains them.
+
+- **State has its own colours:** `success`, `caution`, `destructive` and `info`. The section colours (`write`, `watch`, `read`, `listen`, `signal`, `sun`) say what a thing is and are used for icons and charts, never for good or bad.
+- `text-<colour>` is the readable tone and `bg-<colour>` the vivid one. White text goes only on `bg-primary` and `bg-destructive`.
+- Coloured backgrounds and borders have three strengths: `/10`, `/20` and `/40`. The focus ring is always `ring-[3px] ring-ring/60`.
+- Text sizes are `text-2xs` to `text-5xl`, with `text-ui` (13px) between `xs` and `sm`; corners are `sm`, `md`, `lg`, `2xl` and `full`.
+
+`tests/panel-colors.test.ts` checks these and fails when text contrast falls below 4.5.
+
+Panel pages are built from shared parts, so they look and work the same everywhere:
+
+- **Page:** the title is drawn by `Admin.astro`. The main button goes in its `actions` slot, or in `PageActions` when it belongs to an island. On a phone put secondary buttons in a "…" menu.
+- **Sections:** pages split by `?section=` use `Sections.astro`, not their own tabs.
+- **Lists:** use `ListBar` (search, filters, tabs), `useChunk` for long lists, `EmptyState` and `ListSkeleton`, `SwipeRow` for swipe and press-and-hold, and `BulkBar` for the selection. On a phone filters open from the bottom (`PopoverContent sheet`) and checkboxes appear only while selecting.
+- **Touch:** nothing you press is under 40px on a touch screen. Classes such as `h-8` and `size-8` grow by themselves; a small link inside text gets the `dokun` class. Use `data-kucuk` only when a larger area around it does the same thing.
+- **Width:** content wider than a phone goes in an `overflow-x-auto` box, or gets its width only from a breakpoint up.
+
+`tests/touch.test.ts` checks these.
+
 ## Two targets
 
 The same code runs on Node (Docker) and on Cloudflare (a Worker with one Durable Object). `pnpm build` makes the Node target, `pnpm build:cloudflare` the Cloudflare one.

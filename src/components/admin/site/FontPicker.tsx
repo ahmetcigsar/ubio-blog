@@ -83,7 +83,7 @@ export function FontList({ value, top, onPick, first, shown = true, listClass }:
     setActive(next.id);
     show(next.id);
   };
-  const chip = 'min-h-7 cursor-pointer rounded-full border px-2.5 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:font-medium aria-pressed:text-primary pointer-coarse:min-h-9 pointer-coarse:px-3';
+  const chip = 'min-h-7 pointer-coarse:min-h-10 pointer-coarse:px-3 cursor-pointer rounded-full border px-2.5 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:font-medium aria-pressed:text-primary pointer-coarse:min-h-9 pointer-coarse:px-3';
   const label = pt('Search {n} typefaces', { n: FONTS.length });
   return (
     // `data-gecici`: buradaki alanlar ayar değildir, yazmak formu değiştirilmiş saymaz (bkz. scripts/admin-forms).
@@ -92,10 +92,10 @@ export function FontList({ value, top, onPick, first, shown = true, listClass }:
         <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <input ref={input} type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={`${id}-list`} aria-activedescendant={active ? `${id}-${active}` : undefined}
           value={query} onChange={(e) => narrow({ query: e.target.value })} onKeyDown={onKey} aria-label={label} placeholder={label} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search"
-          className="min-h-10 w-full rounded-lg border border-input bg-background ps-9 pe-10 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/45 pointer-coarse:min-h-11 pointer-coarse:text-base" />
+          className="min-h-10 w-full rounded-lg border border-field bg-background ps-9 pe-10 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/60 pointer-coarse:min-h-11 pointer-coarse:text-base" />
         {query && (
           <button type="button" aria-label={pt('Clear search')} title={pt('Clear search')} onClick={() => { narrow({ query: '' }); input.current?.focus(); }}
-            className="absolute end-1 top-1/2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45"><X aria-hidden="true" className="size-4" /></button>
+            className="absolute end-1 top-1/2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60"><X aria-hidden="true" className="size-4" /></button>
         )}
       </div>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label={pt('Kind of typeface')}>
@@ -128,7 +128,7 @@ export function FontPicker({ value, top, onPick, first, loading, labelledBy, id 
   const label = fontById(value)?.name ?? top.find((x) => x.id === value)?.label ?? '';
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger id={id} aria-labelledby={`${labelledBy} ${id}`} className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg border border-input bg-card px-3 text-start text-lg outline-none transition-colors hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/45">
+      <PopoverTrigger id={id} aria-labelledby={`${labelledBy} ${id}`} className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg border border-input bg-card px-3 text-start text-lg outline-none transition-colors hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/60">
         <FontName id={value} label={label} className="flex-1" />
         {loading ? <Loader2 role="img" aria-label={pt('Getting ready')} className="size-4 shrink-0 animate-spin text-muted-foreground" /> : <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
       </PopoverTrigger>

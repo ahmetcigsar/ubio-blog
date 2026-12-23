@@ -35,14 +35,14 @@ export function PersonCard({ email, onSearch, onOpen, onForget, version }: { ema
   const c = person.comments;
   return (
     <div className="space-y-3 text-sm">
-      <dl className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-x-4 gap-y-2 text-[0.8125rem]">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-x-4 gap-y-2 text-ui">
         <div><dt className="text-xs text-muted-foreground">{pt('Published comments')}</dt><dd className="tnum font-medium">{c.approved}</dd></div>
         <div><dt className="text-xs text-muted-foreground">{pt('Awaiting approval')}</dt><dd className="tnum font-medium">{c.pending}</dd></div>
         <div><dt className="text-xs text-muted-foreground">{pt('Messages')}</dt><dd className="tnum font-medium">{person.messages}</dd></div>
         <div><dt className="text-xs text-muted-foreground">{pt('Spam')}</dt><dd className="tnum font-medium">{c.spam}</dd></div>
       </dl>
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        {person.trusted && <span className="inline-flex items-center gap-1 text-read"><BadgeCheck className="size-3.5" />{pt('Trusted commenter: has an approved comment')}</span>}
+        {person.trusted && <span className="inline-flex items-center gap-1 text-success"><BadgeCheck className="size-3.5" />{pt('Trusted commenter: has an approved comment')}</span>}
         {person.subscriber && <span>{person.subscriber === 'confirmed' ? pt('Newsletter subscriber') : pt('Newsletter subscription not confirmed')}</span>}
         {person.firstAt && <span>{pt('First seen {ago}', { ago: ago(person.firstAt) })}</span>}
       </p>
@@ -50,7 +50,7 @@ export function PersonCard({ email, onSearch, onOpen, onForget, version }: { ema
         <ul className="divide-y rounded-lg border">
           {person.recent.map((i) => (
             <li key={i.key}>
-              <button type="button" onClick={() => onOpen(i.key)} className="flex w-full items-baseline gap-2 px-3 py-2 text-start text-[0.8125rem] hover:bg-accent/50">
+              <button type="button" onClick={() => onOpen(i.key)} className="flex w-full items-baseline gap-2 px-3 py-2 text-start text-ui hover:bg-accent/50">
                 <span className="shrink-0 text-xs" style={{ color: STATUS[i.status].tone }}>{i.type === 'comment' ? pt('Comment') : pt('Message')}</span>
                 <span className="min-w-0 flex-1 truncate text-muted-foreground">{i.body}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{ago(i.createdAt)}</span>

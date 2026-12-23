@@ -7,7 +7,7 @@ import { X } from 'lucide-react';
 import { pt } from '@/lib/pt';
 import { cn } from '@/lib/utils';
 
-const FOCUS = 'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50';
+const FOCUS = 'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60';
 /** Hücreler satırlara eşit dağılır: 5'e kadar tek satır, 6'da 3 + 3, sonrası dörderli. En dar telefonda 5 düğme de 3 + 2 dizilir. */
 const columns = (n: number) => (n <= 5 ? n : n === 6 ? 3 : 4);
 
@@ -76,7 +76,7 @@ export function BulkBar({ count, onClear, clearLabel = pt('Clear'), extra, note,
         className="group/bulk pointer-events-auto w-full max-w-md rounded-[1.25rem] border bg-popover p-1.5 text-popover-foreground shadow-pop motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-4 md:flex md:w-auto md:max-w-full md:items-center"
       >
         <div className={cn('flex shrink-0 items-center gap-1 md:pe-3', items.length > 0 && 'max-md:border-b max-md:pb-0.5')}>
-          <button type="button" onClick={onClear} aria-label={clearLabel} title={clearLabel} className={cn('grid size-11 touch-manipulation place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:size-9 md:pointer-coarse:size-11', FOCUS)}><X className="size-4.5" aria-hidden="true" /></button>
+          <button type="button" onClick={onClear} aria-label={clearLabel} title={clearLabel} className={cn('grid size-11 touch-manipulation place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:size-9 md:pointer-coarse:size-11', FOCUS)}><X className="size-4.5" aria-hidden="true" /></button>
           <span className="max-md:flex-1" aria-live="polite">
             <span className="tnum block text-sm font-semibold whitespace-nowrap">{pt('{size} selected', { size: count })}</span>
             {note && <span className="block text-xs leading-tight text-pretty text-muted-foreground md:max-w-48 md:group-data-[compact=tight]/bulk:sr-only">{note}</span>}
@@ -94,7 +94,7 @@ export function BulkBar({ count, onClear, clearLabel = pt('Clear'), extra, note,
 /** Çubuktaki düğme. `main`: yer daralsa da adı görünür kalır. Açılır menünün tetikleyicisi olarak da kullanılır (asChild). */
 export function BulkAction({ icon, label, main, danger, href, className, ...props }: Omit<ComponentProps<'button'>, 'children'> & { icon: ReactNode; label: string; main?: boolean; danger?: boolean; /** İndirme bağlantısı. */ href?: string }) {
   const look = cn(
-    'flex min-h-13 min-w-0 touch-manipulation flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1.5 text-center text-[0.6875rem] leading-tight font-medium min-[22.5rem]:text-xs transition-colors active:bg-accent disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-accent [&>svg]:size-5 [&>svg]:shrink-0',
+    'flex min-h-13 min-w-0 touch-manipulation flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1.5 text-center text-2xs leading-tight font-medium min-[22.5rem]:text-xs transition-colors active:bg-accent disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-accent [&>svg]:size-5 [&>svg]:shrink-0',
     'md:min-h-9 md:min-w-9 md:flex-row md:gap-1.5 md:px-2.5 md:py-1 md:text-sm md:whitespace-nowrap md:pointer-coarse:min-h-11 md:pointer-coarse:min-w-11 md:[&>svg]:size-4',
     danger ? 'text-destructive hover:bg-destructive/10 active:bg-destructive/10' : 'hover:bg-accent hover:text-accent-foreground',
     FOCUS,
@@ -113,7 +113,7 @@ export function BulkAction({ icon, label, main, danger, href, className, ...prop
 /** Sayının yanındaki yazılı düğme ("Görünenlerin tümü"); çok dar yerde simgesi görünür. */
 export function BulkExtra({ icon, label, ...props }: Omit<ComponentProps<'button'>, 'children' | 'className'> & { icon: ReactNode; label: string }) {
   return (
-    <button type="button" title={label} {...props} className={cn('min-h-11 touch-manipulation rounded-xl px-3 text-sm leading-tight font-medium text-primary max-md:text-end md:whitespace-nowrap transition-colors hover:bg-accent md:min-h-9 md:pointer-coarse:min-h-11 md:group-data-[compact=tight]/bulk:min-w-9 md:group-data-[compact=tight]/bulk:px-2.5', FOCUS)}>
+    <button type="button" title={label} {...props} className={cn('min-h-11 touch-manipulation rounded-lg px-3 text-sm leading-tight font-medium text-primary max-md:text-end md:whitespace-nowrap transition-colors hover:bg-accent md:min-h-9 md:pointer-coarse:min-h-11 md:group-data-[compact=tight]/bulk:min-w-9 md:group-data-[compact=tight]/bulk:px-2.5', FOCUS)}>
       <span className="hidden md:group-data-[compact=tight]/bulk:block [&>svg]:size-4" aria-hidden="true">{icon}</span>
       <span className="md:group-data-[compact=tight]/bulk:sr-only">{label}</span>
     </button>

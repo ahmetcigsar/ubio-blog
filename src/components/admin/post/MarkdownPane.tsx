@@ -22,6 +22,7 @@ import { LinkSearch, type LinkPick } from './LinkSearch';
 import { Shortcuts } from './Shortcuts';
 import { filterSlash, SlashMenu, type SlashItem } from './SlashMenu';
 import type { LinkTarget } from './SeoPanel';
+import { useKeyboardDock } from './useKeyboardDock';
 
 export interface Draft { title: string; slug: string; slugTouched: boolean; excerpt: string; body: string; tags: string; series: string; seoTitle: string; seoDescription: string; focusKeyword: string; canonicalUrl: string; socialTitle: string; socialDescription: string; /** Yapay zekâ (GEO) için kısa yanıt; eski taslaklarda olmayabilir. */ summary?: string; /** E-bülten: duyuru e-postasının başındaki kişisel not. */ newsletterNote?: string; /** İnceleme metinleri (Reviews modülü): incelenen şeyin adı, kısa hüküm, satır satır artılar ve eksiler. */ reviewItem?: string; reviewVerdict?: string; reviewPros?: string; reviewCons?: string; /** Güncelleme notları, JSON: [{ date, text }]. */ reviewUpdates?: string }
 
@@ -79,18 +80,18 @@ const HINTS: Record<string, { title: string; body: string }> = {
 // Markdown görünümünde parça türlerinin biçimi. Yalnızca renk, zemin, alt çizgi ve çizgiyle kalınlık izlenimi:
 // yazı tipi, boyut ya da boşluk değişirse arka katmandaki satırlar metin alanındakilerden kayar.
 const KIND: Record<Kind, string> = {
-  mark: 'text-muted-foreground/55',
+  mark: 'text-muted-foreground',
   heading: 'text-foreground [-webkit-text-stroke:0.035em_currentColor]',
   strong: '[-webkit-text-stroke:0.03em_currentColor]',
   strike: 'text-muted-foreground line-through',
   quote: 'text-muted-foreground',
   code: 'rounded-sm bg-muted text-foreground',
   codeblock: 'bg-muted/70 text-muted-foreground',
-  link: 'text-[color:var(--write)] underline decoration-[color:var(--write)]/35 underline-offset-4',
-  url: 'text-muted-foreground/55',
-  list: 'text-[color:var(--write)]',
+  link: 'text-write underline decoration-write/40 underline-offset-4',
+  url: 'text-muted-foreground',
+  list: 'text-write',
   // Uzun cümle: yalnızca zemin (satırlar kaymasın).
-  long: 'rounded-[2px] bg-[color:var(--caution)]/20',
+  long: 'rounded-[2px] bg-caution/20',
 };
 // field-sizing desteklemeyen tarayıcıda metin alanı kendi içinde kayar; katman o zaman çizilmez (düz metin görünür).
 const layered = () => typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
@@ -187,6 +188,8 @@ export function MarkdownPane({
   const slashItems = filterSlash(blocks, slash?.query ?? '') as typeof SLASH;
   // Araç çubuğu dar ekranda yatay kayar; kaydırılabilen kenar solarak gösterilir.
   const bar = useRef<HTMLDivElement>(null);
+  const dock = useKeyboardDock(area);
+  const docked = dock !== null;
   const [edges, setEdges] = useState({ start: false, end: false });
   useEffect(() => {
     const el = bar.current;
@@ -544,14 +547,19 @@ export function MarkdownPane({
         maxLength={200}
         placeholder={hint.title}
         aria-label={pt('Title ({langName})', { langName })}
-        className="w-full resize-none bg-transparent text-[1.9rem] leading-tight font-bold tracking-tight outline-none [field-sizing:content] [font-stretch:92%] placeholder:text-muted-foreground/50 sm:text-[2.25rem]"
+        className="w-full resize-none bg-transparent text-3xl leading-tight font-bold tracking-tight outline-none [field-sizing:content] [font-stretch:92%] placeholder:text-muted-foreground sm:text-4xl"
       />}
 
-      <div className={cn('sticky top-[4.25rem] z-10 -mx-1', !noTitle && 'mt-3')} data-arac-cubugu>
+      {/* Telefonda yazarken çubuk klavyenin üstüne yapışır (yeri boş kalır, metin kaymaz); öteki zamanlarda sayfanın üstünde durur. */}
+      <div className={cn('sticky top-[4.25rem] z-10 -mx-1', docked && 'min-h-[3.125rem]', !noTitle && 'mt-3')} data-arac-cubugu>
         <div
           ref={bar}
-          className="flex items-center gap-0.5 overflow-x-auto [&>*]:shrink-0 rounded-lg border bg-card/90 p-1 [scrollbar-width:none] shadow-xs backdrop-blur"
-          style={edges.start || edges.end ? { maskImage: `linear-gradient(to right, ${edges.start ? 'transparent' : '#000'}, #000 1.5rem, #000 calc(100% - 1.5rem), ${edges.end ? 'transparent' : '#000'})` } : undefined}
+          data-klavye={docked || undefined}
+          className={cn(docked && 'fixed inset-x-0 z-40 !rounded-none !border-x-0 !border-b-0 !bg-card', 'flex items-center gap-0.5 overflow-x-auto [&>*]:shrink-0 rounded-lg border bg-card/90 p-1 [scrollbar-width:none] shadow-xs backdrop-blur')}
+          style={{
+            ...(docked && { bottom: dock }),
+            ...(!docked && (edges.start || edges.end) && { maskImage: `linear-gradient(to right, ${edges.start ? 'transparent' : '#000'}, #000 1.5rem, #000 calc(100% - 1.5rem), ${edges.end ? 'transparent' : '#000'})` }),
+          }}
           role="toolbar"
           aria-label={pt('Format')}
         >
@@ -636,7 +644,7 @@ export function MarkdownPane({
           )}
           <span className="tnum ms-auto shrink-0 px-2 text-xs whitespace-nowrap text-muted-foreground">
             {pt('{words} {words|word|words}{v2}', { words, v2: words > 0 && pt(' · {n} min', { n: readingMinutes(words) }) })}
-            {longOn && words > 0 && <span className="text-[color:var(--caution)]">{pt(' · {longCount} long {longCount|sentence|sentences}', { longCount })}</span>}
+            {longOn && words > 0 && <span className="text-caution">{pt(' · {longCount} long {longCount|sentence|sentences}', { longCount })}</span>}
           </span>
           {styled && (
             <button
@@ -739,10 +747,10 @@ export function MarkdownPane({
         aria-describedby={starter && !draft.body ? `baslangic-${locale}` : undefined}
         spellCheck
         className={cn(
-          'relative block min-h-[55dvh] w-full resize-none rounded-lg bg-transparent text-[1.0625rem] leading-[1.75] outline-none [field-sizing:content] placeholder:text-muted-foreground/60',
+          'relative block min-h-[55dvh] w-full resize-none rounded-lg bg-transparent text-[1.0625rem] leading-[1.75] outline-none [field-sizing:content] placeholder:text-muted-foreground',
           // Katman varken metin alanının yazısı saydamdır: görünen, arkadaki renklendirilmiş kopyadır; imleç ve seçim buradadır.
-          styled && 'text-transparent caret-foreground selection:bg-[color:var(--write)]/25 selection:text-transparent',
-          dragging && 'ring-2 ring-ring/40 ring-offset-4 ring-offset-background',
+          styled && 'text-transparent caret-foreground selection:bg-write/20 selection:text-transparent',
+          dragging && 'ring-2 ring-ring/60 ring-offset-4 ring-offset-background',
         )}
       />
       {/* Boş yazıda başlangıç seçenekleri: yer tutucunun altında, metin alanının üstünde durur (yazmaya başlayınca kaybolur,
@@ -750,12 +758,12 @@ export function MarkdownPane({
       {starter && !draft.body && (
         <div id={`baslangic-${locale}`} className="absolute top-[3.25rem] start-0 flex flex-wrap gap-2" role="group" aria-label={pt('Ways to start')}>
           {onTemplate && (
-            <button type="button" onClick={() => onTemplate(inserter())} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-[0.8125rem] text-muted-foreground shadow-xs hover:text-foreground">
+            <button type="button" onClick={() => onTemplate(inserter())} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-ui text-muted-foreground shadow-xs hover:text-foreground">
               <LayoutTemplate className="size-3.5" />{pt('Start from a template')}
             </button>
           )}
           {onImportFile && (
-            <button type="button" onClick={() => mdPicker.current?.click()} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-[0.8125rem] text-muted-foreground shadow-xs hover:text-foreground">
+            <button type="button" onClick={() => mdPicker.current?.click()} className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 text-ui text-muted-foreground shadow-xs hover:text-foreground">
               <FileUp className="size-3.5" />{pt('Import Markdown')}
             </button>
           )}

@@ -30,7 +30,7 @@ const total = rows.reduce((a, r) => a + r.total, 0);
             <span class="block truncate text-xs text-muted-foreground">{r.host}</span>
           </span>
           {r.change !== null && r.n > 0 && (
-            <span class:list={['tnum relative text-xs font-medium', r.change >= 0 ? 'text-read' : 'text-watch']}>{r.change >= 0 ? '+' : ''}{r.change}%</span>
+            <span class:list={['tnum relative text-xs font-medium', r.change >= 0 ? 'text-success' : 'text-destructive']}>{r.change >= 0 ? '+' : ''}{r.change}%</span>
           )}
           <span class="tnum relative w-10 text-end font-semibold">{r.n.toLocaleString(panelTag())}</span>
         </li>

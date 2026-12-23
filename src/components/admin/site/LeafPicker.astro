@@ -7,11 +7,11 @@ import Drawing from '../login/Drawing.astro';
 interface Props { leaves: LoginDrawing[]; drawings: { key: LoginDrawing; label: string }[] }
 const { leaves, drawings } = Astro.props;
 const CORNER = ['rounded-ss-[1.25rem]', 'rounded-se-[1.25rem]', 'rounded-es-[1.25rem]', 'rounded-ee-[1.25rem]'];
-const button = 'mini mini-tek block cursor-pointer border bg-card text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary';
+const button = 'mini mini-tek block cursor-pointer border bg-card text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary';
 const nameOf = (key: LoginDrawing) => drawings.find((d) => d.key === key)!.label;
 ---
 <div class="grid gap-2" role="group" aria-labelledby="l-cizimler" data-alan data-leaves>
-  <span class="text-[0.8125rem] font-medium text-muted-foreground" id="l-cizimler">{pt('Drawings')}</span>
+  <span class="text-ui font-medium text-muted-foreground" id="l-cizimler">{pt('Drawings')}</span>
   <div class="flex items-start gap-4 max-[22rem]:gap-3">
     <div class="grid w-26 max-[22rem]:w-20 shrink-0 grid-cols-2 gap-1">
       {leaves.map((key, i) => (

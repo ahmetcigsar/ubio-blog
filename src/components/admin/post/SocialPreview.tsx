@@ -40,23 +40,23 @@ export function SocialPreview(p: {
         ]}
       />
       {net === 'google' && (
-        <div className="grid gap-0.5 rounded-xl border bg-background p-3">
+        <div className="grid gap-0.5 rounded-lg border bg-background p-3">
           <span className="flex items-center gap-2">
-            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-[0.65rem] font-bold" aria-hidden="true">{p.host[0]?.toUpperCase()}</span>
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-2xs font-bold" aria-hidden="true">{p.host[0]?.toUpperCase()}</span>
             <span className="grid min-w-0 leading-tight">
               <span className="truncate text-xs">{p.host}</span>
-              <span className="truncate text-[0.7rem] text-muted-foreground">https://{p.host} › {p.crumbs.join(' › ')}</span>
+              <span className="truncate text-2xs text-muted-foreground">https://{p.host} › {p.crumbs.join(' › ')}</span>
             </span>
           </span>
-          <span className="mt-1 line-clamp-1 text-[1.05rem] leading-snug text-[#1a0dab] dark:text-[#99c3ff]">{p.serpTitle}</span>
+          <span className="mt-1 line-clamp-1 text-lg leading-snug text-[#1a0dab] dark:text-[#99c3ff]">{p.serpTitle}</span>
           {p.description && <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{p.description}</span>}
         </div>
       )}
       {net === 'facebook' && (
-        <div className="overflow-hidden rounded-xl border bg-background">
+        <div className="overflow-hidden rounded-lg border bg-background">
           {art}
-          <div className="grid gap-0.5 border-t bg-muted/40 p-3">
-            <span className="text-[0.7rem] text-muted-foreground uppercase">{p.host}</span>
+          <div className="grid gap-0.5 border-t bg-muted/50 p-3">
+            <span className="text-2xs text-muted-foreground uppercase">{p.host}</span>
             <span className="line-clamp-2 text-sm font-semibold leading-snug">{p.socialTitle}</span>
             {(p.socialDescription || p.description) && <span className="line-clamp-1 text-xs text-muted-foreground">{p.socialDescription || p.description}</span>}
           </div>
@@ -66,7 +66,7 @@ export function SocialPreview(p: {
         <div className="grid gap-1">
           <div className="relative overflow-hidden rounded-2xl border bg-background">
             {art}
-            <span className="absolute bottom-2 start-2 max-w-[85%] truncate rounded bg-black/65 px-1.5 py-0.5 text-[0.7rem] text-white">{p.socialTitle}</span>
+            <span className="absolute bottom-2 start-2 max-w-[85%] truncate rounded-sm bg-black/65 px-1.5 py-0.5 text-2xs text-white">{p.socialTitle}</span>
           </div>
           <span className="text-xs text-muted-foreground">{pt('From {host}', { host: p.host })}</span>
         </div>
