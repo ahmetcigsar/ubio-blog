@@ -60,7 +60,7 @@ const host = () => new URL(env.siteUrl).host;
 /** Markdown gövdesindeki bağlantılar ve görseller (satır içi, başvuru tanımı ve HTML). */
 export function linksOf(body: string) {
   const out: { url: string; image: boolean; alt: string }[] = [];
-  for (const m of body.matchAll(/(!?)\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'(][^)]*)?\)/g)) out.push({ image: m[1] === '!', alt: m[2]!.trim(), url: m[3]! });
+  for (const m of body.matchAll(/(!?)\[([^\]]*)\]?\]\(\s*<?([^)\s>]+)>?(?:\s+["'(][^)]*)?\)/g)) out.push({ image: m[1] === '!', alt: m[2]!.trim(), url: m[3]! });
   for (const m of body.matchAll(/^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)/gm)) out.push({ image: false, alt: '', url: m[1]! });
   for (const m of body.matchAll(/<a\s[^>]*href=["']([^"']+)["']/gi)) out.push({ image: false, alt: '', url: m[1]! });
   for (const m of body.matchAll(/<img\s[^>]*>/gi)) out.push({ image: true, alt: /\balt=["']([^"']+)["']/i.exec(m[0])?.[1]?.trim() ?? '', url: /\bsrc=["']([^"']+)["']/i.exec(m[0])?.[1] ?? '' });

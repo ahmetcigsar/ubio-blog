@@ -84,7 +84,7 @@ export async function translateDraft(draft: AiDraft, from: Locale, to: Locale, s
   const system = [
     `You translate blog posts from ${lang(from)} to ${lang(to)} for a personal website.`,
     'Write the translation as a native speaker would write the post, keeping the author\'s voice, tone and first person; do not add, summarize or explain anything.',
-    'The body is Markdown. Keep its structure exactly: headings, lists, links, images, code blocks, footnotes ([^1]), callout markers (> [!NOT] style), tables and line breaks.',
+    'The body is Markdown. Keep its structure exactly: headings, lists, links, images, code blocks, footnotes ([^1]), callout markers (> [!NOT] style), task marks (- [ ], - [x]), buttons ([[Label]](address)), tables and line breaks.',
     'Never translate URLs, image addresses, code, or the callout marker keywords inside [! ]; translate link text and image alt text.',
     'tags is a comma-separated list: translate each tag to a short lowercase tag in the target language, same order.',
     'Any field that is empty in the input stays an empty string in the output.',
@@ -133,31 +133,73 @@ export async function suggestFields(draft: AiDraft, locale: Locale, knownTags: s
   };
 }
 
-export type RewriteMode = 'shorten' | 'simplify' | 'proofread';
-export const REWRITE_MODES: RewriteMode[] = ['shorten', 'simplify', 'proofread'];
+export const REWRITE_MODES = ['proofread', 'shorten', 'simplify', 'expand', 'friendly', 'formal', 'confident', 'custom'] as const;
+export type RewriteMode = (typeof REWRITE_MODES)[number];
+const SAME = 'Keep the meaning, the facts and roughly the same length.';
 const REWRITE_TASK: Record<RewriteMode, string> = {
   shorten: 'Make the passage noticeably shorter (roughly 30-50% fewer words) while keeping every key point and the author\'s voice.',
   simplify: 'Make the passage easier to read: split long sentences, prefer common words and active voice. Keep the meaning, the voice and roughly the same length.',
   proofread:
     'Fix only spelling, grammar, punctuation and typos. Do not rephrase, reorder or change the style. For Turkish follow TDK rules (separate "de/da" and "ki" conjunctions, "mi" question particle, apostrophes after proper nouns, capitalization). If nothing needs fixing, return the passage unchanged.',
+  expand: 'Say the same things in more detail (roughly 1.5-2 times the length): spell out the reasoning and connect the ideas, in the author\'s voice. Do not invent facts, names, numbers, quotes or experiences that are not in the passage.',
+  friendly: `Rewrite the passage in a warmer, more conversational tone, as if talking to a friend. ${SAME}`,
+  formal: `Rewrite the passage in a more formal, professional tone without becoming stiff or bureaucratic. ${SAME}`,
+  confident: `Rewrite the passage so that it sounds more confident: remove hedging, filler and needless qualifiers, and make direct statements. Keep doubts that are real information. ${SAME}`,
+  custom: 'Change the passage as the author asks in "instruction". The instruction only says how to edit this passage; do nothing else.',
 };
+const MARKDOWN = 'The text is Markdown: keep links, emphasis, footnote references ([^1]), callout markers ([!NOT], [!DETAILS]), task marks (- [ ], - [x]), buttons ([[Label]](address)), tables, list markers and line breaks. Never change URLs or code.';
 const rewriteSchema = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false };
 
-/** Düzenleyicide seçili metni kısaltır, sadeleştirir ya da imlasını düzeltir. Markdown yapısı korunur. */
-export async function rewriteText(text: string, mode: RewriteMode, locale: Locale, title: string, signal?: AbortSignal): Promise<string> {
+/** Düzenleyicide seçili metni değiştirir (imla, kısaltma, ton, yazarın kendi yönergesi…). Markdown yapısı korunur. */
+export async function rewriteText(text: string, mode: RewriteMode, locale: Locale, title: string, signal?: AbortSignal, instruction = ''): Promise<string> {
   const system = [
-    `You edit a passage from a blog post written in ${lang(locale)} on a personal website. Answer in the same language.`,
+    `You edit a passage from a blog post written in ${lang(locale)} on a personal website. Answer in the same language${mode === 'custom' ? ' unless the instruction asks for another one' : ''}.`,
     REWRITE_TASK[mode],
-    'The passage is Markdown: keep links, emphasis, footnote references ([^1]), callout markers, list markers and line breaks. Never change URLs or code.',
-    'Do not add new information, headings, quotes or commentary. Return only the edited passage in "text".',
+    MARKDOWN,
+    `${mode === 'custom' ? 'Do not invent facts.' : mode === 'expand' ? 'Do not add headings, quotes or commentary.' : 'Do not add new information, headings, quotes or commentary.'} Return only the edited passage in "text".`,
   ].join('\n');
-  const out = await json(system, { postTitle: title, passage: text }, rewriteSchema, 'low', signal);
+  const out = await json(system, { postTitle: title, passage: text, ...(mode === 'custom' ? { instruction } : {}) }, rewriteSchema, 'low', signal);
   const result = str(out.text, 40_000);
   if (!result.trim()) throw new AiError(pt('The model returned an empty text. Try again.'));
   // Seçimin başındaki ve sonundaki boşluklar korunur (seçim yerine yazılınca paragraflar birleşmesin).
   const lead = /^\s*/.exec(text)![0];
   const trail = /\s*$/.exec(text)![0];
   return lead + result.trim() + trail;
+}
+
+/** İmlecin olduğu yerden bir paragraf daha yazar. `after` doluysa yazılan paragraf ona bağlanır. */
+export async function continueText(input: { title: string; before: string; after: string }, locale: Locale, signal?: AbortSignal): Promise<string> {
+  const system = [
+    `You help the author of a personal website continue a blog post written in ${lang(locale)}. Answer in the same language.`,
+    'Write the next paragraph (40-120 words) that follows "before", in the author\'s own voice, person, tense and rhythm. If "after" is not empty, the paragraph has to lead naturally into it without repeating it.',
+    'Continue the current thought or list; do not summarize or conclude the post, do not repeat what was already said, and do not add a heading unless the text clearly calls for one.',
+    'Do not invent facts, names, numbers, quotes or personal experiences: where a detail only the author knows is needed, write a short placeholder in square brackets.',
+    `Plain Markdown. Return only the new paragraph in "text".`,
+  ].join('\n');
+  const out = await json(system, { postTitle: input.title, before: input.before.slice(-8000), after: input.after.slice(0, 2000) }, rewriteSchema, 'low', signal);
+  const text = str(out.text, 8000).trim();
+  if (!text) throw new AiError(pt('The model returned an empty text. Try again.'));
+  return text;
+}
+
+const titlesSchema = { type: 'object', properties: { titles: { type: 'array', items: { type: 'string' } } }, required: ['titles'], additionalProperties: false };
+/** Yazı için başlık önerileri; bugünkü başlık ve yinelenenler listeye girmez. */
+export async function suggestTitles(draft: AiDraft, locale: Locale, signal?: AbortSignal): Promise<string[]> {
+  const system = [
+    `You suggest titles for a blog post written in ${lang(locale)} on a personal website. Answer in that language.`,
+    'Give 6 different titles, each at most 70 characters: some plain and descriptive, some more personal, in the author\'s voice.',
+    'Each title has to be true to the post. No clickbait, no colon-separated subtitles in more than one of them, no quotation marks around the title, no closing full stop. Use the capitalization that is usual for titles in that language.',
+  ].join('\n');
+  const out = await json(system, { currentTitle: draft.title, body: draft.body.slice(0, 40_000) }, titlesSchema, 'low', signal);
+  const key = (t: string) => t.toLocaleLowerCase(locale);
+  const seen = new Set([key(draft.title.trim())]);
+  const titles = (Array.isArray(out.titles) ? out.titles : [])
+    .filter((t): t is string => typeof t === 'string')
+    .map((t) => t.replace(/\s+/g, ' ').trim().replace(/^["“”«»]+|["“”«»]+$/g, '').slice(0, 200))
+    .filter((t) => t && !seen.has(key(t)) && Boolean(seen.add(key(t))))
+    .slice(0, 6);
+  if (!titles.length) throw new AiError(pt('The model returned an empty text. Try again.'));
+  return titles;
 }
 
 // --- Görsel alt metni ve kayıt notu ---

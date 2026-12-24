@@ -75,6 +75,41 @@ describe('sayfalar', () => {
     expect((await get(`/gizli-taslak?onizleme=${previewToken}`)).status).toBe(404);
   });
 
+  it('önizleme bağlantısından not bırakılır; bağlantısız ya da kapanınca bırakılamaz', async () => {
+    const { json } = await save({ texts: { tr: { title: 'Notlu taslak', slug: 'notlu-taslak', body: 'Meşe tabla ve çelik ayaklar.\n\n- [x] Kesildi\n\n> [!DETAILS] Aletler\n> Testere.' } } });
+    const { previewToken } = await (await send('PATCH', `/api/admin/page?id=${json.id}`, { action: 'preview', on: true })).json();
+    const address = `/notlu-taslak?onizleme=${previewToken}`;
+    const html = await (await get(address)).text();
+    expect(html).toContain('class="task task-done"');
+    expect(html).toMatch(/<details[^>]*><summary>Aletler/);
+    const field = { ...Object.fromEntries([...html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map((m) => [m[1]!, m[2]!])), quote: 'Meşe tabla', body: 'Ceviz de olur.', name: 'Ekin' };
+    const post = (to: string) => get(to, { method: 'POST', headers: { origin: url, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(field).toString() });
+    expect((await post(address)).status).toBeLessThan(400);
+    await post('/notlu-taslak?onizleme=yanlis');
+    const list = async () => (await (await admin(`/api/admin/draft-note?page=${json.id}`)).json()).items as { id: number; quote: string; name: string; resolved: boolean }[];
+    const [note, ...rest] = await list();
+    expect(rest).toEqual([]);
+    expect(note).toMatchObject({ quote: 'Meşe tabla', body: 'Ceviz de olur.', name: 'Ekin', resolved: false });
+    // Bağlantıyı bilenler birbirinin notunu görür; çözülen not sayfadan kalkar, panelde durur.
+    expect((await get(`/api/admin/draft-note?page=${json.id}`)).status).not.toBe(200);
+    expect(await (await get(address)).text()).toContain('Ceviz de olur.');
+    await send('PATCH', `/api/admin/draft-note?id=${note!.id}`, { resolved: true });
+    expect((await list())[0]!.resolved).toBe(true);
+    expect(await (await get(address)).text()).not.toContain('Ceviz de olur.');
+    await send('PATCH', `/api/admin/page?id=${json.id}`, { action: 'preview', on: false });
+    await post(address);
+    expect(await list()).toHaveLength(1);
+    expect((await admin(`/api/admin/draft-note?id=${note!.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect(await list()).toEqual([]);
+  });
+
+  it('adı olan sürüm saklanır', async () => {
+    const { json } = await save({ texts: { tr: { title: 'Sürümlü', slug: 'surumlu', body: 'İlk metin.' } } });
+    const named = await send('PATCH', `/api/admin/page?id=${json.id}`, { action: 'name-version', locale: 'tr', name: 'İlk hâli', text: { title: 'Sürümlü', body: 'İlk metin.' } });
+    expect(named.status).toBe(200);
+    expect(query<{ label: string; body: string }>('select label, body from site_page_revisions where page_id = ?', json.id)).toContainEqual({ label: 'İlk hâli', body: 'İlk metin.' });
+  });
+
   it('parolalı sayfanın metni parola girilmeden gönderilmez', async () => {
     const { json } = await save({ status: 'published', password: 'acil susam', texts: { tr: { title: 'Aile', slug: 'aile', body: 'Yalnızca bize.', excerpt: 'Gizli giriş.' } } });
     expect(JSON.stringify(json)).not.toContain('acil susam');

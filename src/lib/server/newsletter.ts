@@ -26,7 +26,7 @@ import { hmac, limitIp, rateLimit, safeEqual } from './security';
 import { activeSubscribers, audienceCount, clearBounces, noteBounce, purgeUnconfirmed, SEND_GAP_MS, sendErrorKind, sendPendingConfirmations, sleep, type Subscriber } from './subscribers';
 
 export * from './newsletter-config';
-export { buildDigestMail, buildLetterMail, buildPostMail, letterForWeb, letterHtml, welcomeMail } from './newsletter-mail';
+export { buildDigestMail, buildLetterMail, buildPostMail, letterHtml, welcomeMail } from './newsletter-mail';
 export * from './subscribers';
 
 const { subscribers, posts, postTranslations, images, newsletterIssues: issues, newsletterDeliveries: deliveries, newsletterLinks: links } = schema;

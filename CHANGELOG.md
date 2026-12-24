@@ -8,8 +8,20 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ## Unreleased
 
+### Upgrade notes
+
+- **The database is changed when the update starts** (migration 0053); a copy is taken first, as always.
+
 ### Added
 
+- **A new writing area.** Posts, pages, newsletters and the other long texts now look in the editor the way they do on the site while you type. The Markdown marks appear only on the line you are on, and the text is still saved as plain Markdown. ⌘⌥M shows the source. Select text for a small format bar.
+- **Blocks you can handle.** Drag a block by its handle or move it with the keyboard, duplicate it or turn it into another kind. Edit tables cell by cell, set the width, alt text and caption of an image where it stands, and choose the language of a code block from a list.
+- **Task lists and sections that open and close,** in posts, pages, themes, RSS and newsletters. Buttons, until now only in newsletters, work in posts and pages too.
+- **Writing check:** repeated words, very long paragraphs and links to pages of your site that do not open are marked in the text, along with long sentences, when you switch it on in the toolbar. SEO suggestions have a "Show in the text" button.
+- **Outline:** drag a section, or use the arrow keys, to move it with everything in it. A word goal shows how far you are.
+- **AI:** expand a passage, change its tone, give your own instruction, continue writing and suggest titles. Corrections are shown one by one; accept only the ones you want.
+- **Notes on a draft.** People you send the preview link to can select a passage and leave a note, without an account. Notes appear in the editor beside the passage.
+- **Versions:** give a version a name to keep it for good, see two versions side by side, and restore a single section.
 - **Authenticator app** (Security → Ways to sign in): the 6-digit code of an app such as Google Authenticator, 1Password or Apple Passwords can be the second step after the password. Scan the QR code, enter the first code, then turn on the second step. Nothing is sent to an outside service. Each code works once.
 - **Appearance → Sign-in page** chooses how the panel's sign-in page looks: four designs (plain, four leaves, mosaic, your own pictures), with one-click variants under each design except your own pictures, and a live preview for computer and phone that stays in view and opens full screen. Click a part of the preview to change it. For every design you choose the identity at the top of the form, the heading or a greeting by the time of day, a note, the colour (section colours, the site's accent or a custom one), light or dark, the corners and motion. Each design also has options of its own:
   - **Plain:** a plain, glowing, dotted or lined background. Its Dawn variant is the default.
@@ -42,6 +54,8 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ### Fixed
 
+- **The editor opens again for a draft with an active preview link.** It stopped with an error when the page was loaded.
+- **The editor's toolbar** no longer loses its last buttons on a narrow window with the settings open, and in Arabic texts it keeps its order and code runs from left to right.
 - **Appearance → Typefaces** no longer leaves a long empty space under the page.
 - **A closed site no longer shows some of its pages.** With a site password or in maintenance mode, a page whose address began with `saglik`, `icon-` or `favicon.` opened without the password, and some missing addresses listed the latest post titles.
 - **A malformed link to your own site** (such as `https://example.com/a%`) alone on a line no longer breaks the post and the RSS feed.

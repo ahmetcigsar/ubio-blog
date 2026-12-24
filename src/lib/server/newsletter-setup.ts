@@ -8,7 +8,7 @@ import { fromAddress } from './email';
 import { env } from './env';
 import { checkExternal } from './external-links';
 import { checkBodyLinks } from './link-check';
-import { buildLetterMail, letterForWeb, sampleUrls, senderOptions } from './newsletter-mail';
+import { buildLetterMail, sampleUrls, senderOptions } from './newsletter-mail';
 import { cleanLetter, type LetterInput } from './newsletter';
 import { newsletterSettings } from './newsletter-config';
 import { mailConfig } from './providers';
@@ -121,7 +121,7 @@ export async function letterChecks(input: LetterInput): Promise<Check[]> {
   }
 
   // Düğmeler bağlantı olarak okunur.
-  const bodies = texts.map((x) => ({ locale: x.code, body: letterForWeb(x.body) }));
+  const bodies = texts.map((x) => ({ locale: x.code, body: x.body }));
   for (const i of await checkBodyLinks(null, bodies)) {
     if (i.state === 'redirect') continue;
     if (i.state === 'error') add('warn', pt('A link does not open'), i.path);

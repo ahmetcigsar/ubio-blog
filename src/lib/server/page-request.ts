@@ -3,8 +3,9 @@
 import type { AstroGlobal } from 'astro';
 import { canPreviewPage, findPage, pageLive, pagePath, pageUnlocked, pageView, unlockPage, type PageView } from './pages';
 import { loginLimitIp } from './auth-state';
+import { submitDraftNote, type FormOutcome } from './forms';
 
-export interface PageRequest { view: PageView; locked: boolean; error: 'password' | 'limited' | null }
+export interface PageRequest { view: PageView; locked: boolean; error: 'password' | 'limited' | null; /** Gizli bağlantıyla açılmış taslakta not formunun durumu. */ note?: FormOutcome }
 
 /** Gösterilecek sayfa; yönlendirme gerekiyorsa yanıt, sayfa yoksa null. */
 export async function openPage(astro: AstroGlobal, segs: string[]): Promise<PageRequest | Response | null> {
@@ -24,7 +25,16 @@ export async function openPage(astro: AstroGlobal, segs: string[]): Promise<Page
     astro.response.headers.set('Cache-Control', 'private, no-store');
     astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
   }
-  if (pageUnlocked(page, astro.cookies, admin)) return { view, locked: false, error: null };
+  if (pageUnlocked(page, astro.cookies, admin)) {
+    const token = astro.url.searchParams.get('onizleme');
+    if (live || !canPreviewPage(page, false, token)) return { view, locked: false, error: null };
+    let note: FormOutcome = { result: null, values: {} };
+    if (astro.request.method === 'POST') {
+      note = await submitDraftNote(astro, { pageId: page.id }, { title: view.text.title, locale: view.text.locale });
+      if (note.result === 'ok') return astro.redirect(`${pagePath(page, locale)}?onizleme=${encodeURIComponent(token!)}&not=ok#taslak-notlari`, 303);
+    }
+    return { view, locked: false, error: null, note };
+  }
 
   let error: PageRequest['error'] = null;
   if (astro.request.method === 'POST') {

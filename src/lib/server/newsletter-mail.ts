@@ -10,7 +10,7 @@ import { accentTones, MAINTENANCE_ACCENTS } from '../maintenance';
 import { getSettings, siteIdentity } from './content';
 import { env } from './env';
 import { imageIdsIn, imagesById, imageUrl } from './images';
-import { plainExcerpt } from './markdown';
+import { calloutKind, plainExcerpt } from './markdown';
 import { liveLocale, localText, manageUrl, newsletterSettings, type Cadence } from './newsletter-config';
 import { reviewStars } from './reviews';
 import { publicUrl } from './storage';
@@ -183,6 +183,9 @@ const letterStyle = (accent: string): Record<string, string> => ({
   a: `color:${accent};text-decoration:underline;`,
   img: 'display:block;max-width:100%;height:auto;border:0;border-radius:10px;margin:0 0 16px;',
   strong: `font-weight:700;color:${C.ink};`,
+  table: 'width:100%;margin:0 0 16px;border-collapse:collapse;font-size:15px;line-height:1.5;',
+  th: `text-align:start;padding:8px 10px;border:1px solid ${C.line};background:${C.soft};color:${C.ink};font-weight:700;`,
+  td: `padding:8px 10px;border:1px solid ${C.line};color:${C.body};vertical-align:top;`,
   // Eğik yazı kullanılmaz: vurgu kalın gösterilir.
   em: 'font-style:normal;font-weight:600;',
 });
@@ -197,9 +200,12 @@ function currentImage(src: string) {
 
 // --- Hazır bloklar ---
 // Kendi satırındaki iki yazım blok olur: yayındaki bir yazının tam adresi karta (inceleme ise puanıyla),
-// [[Yazı]](https://…) düğmeye dönüşür. Kart sitedeki yazı gövdesinde ve bülten arşivinde de aynı yazımla çalışır.
+// [[Yazı]](https://…) düğmeye dönüşür. İkisi de sitedeki yazı gövdesinde ve bülten arşivinde aynı yazımla çalışır.
 
 const BUTTON_LINE = /^[ \t]*\[\[([^\]\n]{1,80})\]\]\((\S+?)\)[ \t]*$/gm;
+/** Not kutusunun ya da açılır bölümün ilk satırı ve görev listesinin maddesi (bkz. markdown.ts). */
+const CALLOUT_LINE = /^[ \t]*>[ \t]*\[!([^\]\s]{2,12})\][ \t]*(.*)$/gm;
+const TASK_LINE = /^([ \t]*[-*+][ \t]+)\[([ xX])\][ \t]+/gm;
 const URL_LINE = /^[ \t]*(https?:\/\/\S+)[ \t]*$/gm;
 
 /** Yayındaki yazının adresi → yazı; başka bir adres ya da yayında olmayan yazı için null. */
@@ -252,16 +258,26 @@ export function letterHtml(md: string, link: Link = plainLink, locale: Locale = 
   const source = outsideCode(md.replace(/UBIOBLOK/g, 'UBIO BLOK'), (part) =>
     part
       .replace(BUTTON_LINE, (all, label: string, url: string) => (/^(https?:\/\/|\/|mailto:)/i.test(url) ? hold(`<p style="margin:0 0 20px;">${button(url.startsWith('mailto:') ? url : link(absolute(url)), label)}</p>`) : all))
+      .replace(CALLOUT_LINE, (all, mark: string, title: string) => {
+        // Kutular e-postada alıntı görünümündedir: türü ya da başlığı kalın ilk satırdır, açılır bölüm açık durur.
+        const kind = calloutKind(mark);
+        if (!kind) return all;
+        const name = t(liveLocale(locale)).callouts[kind];
+        const own = title.trim().replace(/\*\*/g, '');
+        return `> **${kind === 'details' ? own || name : own ? `${name}: ${own}` : name}**\n>`;
+      })
+      .replace(TASK_LINE, (_all, mark: string, x: string) => `${mark}${x === ' ' ? '☐' : '☑'} `)
+      .replace(/(!\[[^\]\n]*\]\([^)\s]+)#w=(?:33|50|75)(?=[\s)])/g, '$1')
       .replace(URL_LINE, (all, url: string) => {
         const p = postAt(url);
         return p ? hold(postCard(p, link, locale)) : all;
       }),
   );
   const raw = marked.parse(source, { async: false, gfm: true }) as string;
-  const style = (tagName: string) => (_tag: string, attribs: sanitizeHtml.Attributes) => ({ tagName, attribs: { ...attribs, style: styles[tagName] ?? '' } });
+  const style = (tagName: string) => (_tag: string, attribs: sanitizeHtml.Attributes) => ({ tagName, attribs: { ...attribs, style: `${styles[tagName] ?? ''}${/^(left|center|right)$/.test(attribs.align ?? '') ? `text-align:${attribs.align};` : ''}` } });
   const html = sanitizeHtml(raw, {
-    allowedTags: ['p', 'br', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'hr', 'a', 'img', 'strong', 'b', 'em', 'i', 'del', 's'],
-    allowedAttributes: { '*': ['style'], a: ['href', 'style'], img: ['src', 'alt', 'style'] },
+    allowedTags: ['p', 'br', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'hr', 'a', 'img', 'strong', 'b', 'em', 'i', 'del', 's', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
+    allowedAttributes: { '*': ['style'], th: ['align', 'style'], td: ['align', 'style'], a: ['href', 'style'], img: ['src', 'alt', 'style'] },
     allowedSchemes: ['http', 'https', 'mailto'],
     transformTags: {
       ...Object.fromEntries(Object.keys(styles).filter((k) => k !== 'a' && k !== 'img').map((k) => [k, style(k)])),
@@ -272,14 +288,13 @@ export function letterHtml(md: string, link: Link = plainLink, locale: Locale = 
       img: (_tag, attribs) => ({ tagName: 'img', attribs: { src: absolute(currentImage(attribs.src ?? '')), alt: attribs.alt ?? '', style: styles.img! } }),
     },
   });
-  return html.replace(/<p style="[^"]*">\s*UBIOBLOK(\d+)SON\s*<\/p>/g, (_m, i: string) => blocks[Number(i)] ?? '').replace(/UBIOBLOK(\d+)SON/g, (_m, i: string) => blocks[Number(i)] ?? '');
+  // Kutulu maddede ayrıca madde işareti çizilmez.
+  const tasks = html.replace(/<li style="([^"]*)">(?=(?:<p[^>]*>)?[☐☑] )/g, '<li style="$1list-style:none;">');
+  return tasks.replace(/<p style="[^"]*">\s*UBIOBLOK(\d+)SON\s*<\/p>/g, (_m, i: string) => blocks[Number(i)] ?? '').replace(/UBIOBLOK(\d+)SON/g, (_m, i: string) => blocks[Number(i)] ?? '');
 }
 
 /** Düz metin sürümü: düğmeler "Yazı: adres" olur. */
 const letterText = (md: string) => outsideCode(md, (part) => part.replace(BUTTON_LINE, (_m, label: string, url: string) => `${label}: ${absolute(url)}`)).trim();
-/** Site arşivi için Markdown: düğme kalın bir bağlantı olur (yazı kartını sitenin kendisi çizer). */
-export const letterForWeb = (md: string) => outsideCode(md, (part) => part.replace(BUTTON_LINE, (_m, label: string, url: string) => `**[${label}](${url})**`));
-
 export interface LetterContent { subject: string; preheader?: string; body: string; locale: Locale }
 /** Panelden yazılan bülten; sonuna imza eklenir. */
 export function buildLetterMail(letter: LetterContent, to: string | Urls, link: Link = plainLink): Mail {
@@ -290,7 +305,7 @@ export function buildLetterMail(letter: LetterContent, to: string | Urls, link: 
     signature ? cell(`<div class="m m-line" style="border-top:1px solid ${C.line};padding-top:16px;">${letterHtml(signature, link, letter.locale)}</div>`, '0 32px 12px') : '',
   ].join('\n');
   const text = `${letterText(letter.body)}${signature ? `\n\n${letterText(signature)}` : ''}${textFooter(letter.locale, urls)}`;
-  return { subject: letter.subject, text, html: frame({ locale: letter.locale, title: letter.subject, preheader: letter.preheader?.trim() || plainExcerpt(letterForWeb(letter.body), 140), rows, urls }) };
+  return { subject: letter.subject, text, html: frame({ locale: letter.locale, title: letter.subject, preheader: letter.preheader?.trim() || plainExcerpt(letter.body, 140), rows, urls }) };
 }
 
 /** Hoş geldin e-postası (Modüller → E-bülten): metni dile göre panelden yazılır, boşsa hazır metin gider. */

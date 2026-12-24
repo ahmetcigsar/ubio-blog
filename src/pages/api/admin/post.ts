@@ -1,7 +1,7 @@
 // Yazı düzenleyicisinin kayıt ve silme uç noktası. Gövde dil başına alanlar taşır (title_tr, body_en, title_de …).
 import { pt } from '../../../lib/pt';
 import type { APIRoute } from 'astro';
-import { ConflictError, deletePost, duplicatePost, FormError, markTranslationFresh, postSnapshot, savePost, setPreviewLink, snapshotRevision } from '../../../lib/server/admin';
+import { ConflictError, deletePost, duplicatePost, FormError, labelRevision, markTranslationFresh, nameVersion, postSnapshot, savePost, setPreviewLink, snapshotRevision, versionText } from '../../../lib/server/admin';
 import { ImageError } from '../../../lib/server/images';
 import { pingPost } from '../../../lib/server/indexnow';
 import { kickOutbox } from '../../../lib/server/outbox';
@@ -34,10 +34,11 @@ export const POST: APIRoute = async ({ request, url }) => {
 /** Yazı üzerinde kayıt dışı işlemler: { action: 'preview', on } gizli önizleme bağlantısı, { action: 'duplicate' } taslak kopya,
  *  { action: 'snapshot', locale } geri yüklemeden önce o anki metni sürüm olarak saklama, 'trash' / 'restore' çöp kutusu,
  *  { action: 'autosave', data } yayındaki yazının bekleyen değişiklikleri, 'drop-autosave', 'cancel-announce' duyuru iptali,
+ *  { action: 'name-version', locale, name, text } düzenleyicideki metni adıyla saklama, { action: 'label-revision', revision, name },
  *  { action: 'translation-fresh', locale } eski görünen çeviriyi gözden geçirildi sayma. */
 export const PATCH: APIRoute = async ({ request, url }) => {
   const id = idOf(url);
-  const b = (await request.json().catch(() => null)) as { action?: unknown; on?: unknown; locale?: unknown; data?: unknown } | null;
+  const b = (await request.json().catch(() => null)) as { action?: unknown; on?: unknown; locale?: unknown; data?: unknown; name?: unknown; text?: unknown; revision?: unknown } | null;
   if (!id) return Response.json({ error: pt('Post not found.') }, { status: 404 });
   try {
     if (b?.action === 'preview') return Response.json({ previewToken: setPreviewLink(id, b.on === true) });
@@ -51,6 +52,11 @@ export const PATCH: APIRoute = async ({ request, url }) => {
       markTranslationFresh(id, b.locale);
       return Response.json({ stale: postSnapshot(id)?.stale ?? [] });
     }
+    if (b?.action === 'name-version' && typeof b.locale === 'string' && language(b.locale)) {
+      nameVersion(id, b.locale, typeof b.name === 'string' ? b.name : '', versionText(b.text));
+      return Response.json({ ok: true });
+    }
+    if (b?.action === 'label-revision') return Response.json({ label: labelRevision(Number(b.revision) || 0, typeof b.name === 'string' ? b.name : '') });
     if (b?.action === 'snapshot' && typeof b.locale === 'string' && language(b.locale)) {
       snapshotRevision(id, b.locale);
       return Response.json({ ok: true });

@@ -1,5 +1,6 @@
 // Yapay zekâ yardımı: { action: 'translate', from, to, draft }, { action: 'suggest', locale, draft } ve
-// seçili metin için { action: 'rewrite', locale, mode, text, title }.
+// seçili metin için { action: 'rewrite', locale, mode, text, title, instruction }; yazının devamı için
+// { action: 'continue', locale, title, before, after } ve başlık önerileri için { action: 'titles', locale, draft }.
 //
 // Uzun bir yazının çevirisi dakikalar sürebilir; Cloudflare 100 saniye hiç bayt gelmeyen isteği keser (524).
 // Bu yüzden geçerli istekte yanıt hemen başlar ve satır satır JSON (NDJSON) olarak akar: beklerken her
@@ -10,7 +11,7 @@ import { pt } from '../../../lib/pt';
 import { countWords } from '../../../lib/words';
 import type { APIRoute } from 'astro';
 import { isLocale } from '../../../lib/i18n';
-import { AiError, aiReady, ALT_MEDIA_TYPES, cleanDraft, describeImage, REWRITE_MODES, rewriteText, suggestAlt, suggestAltForImage, suggestFields, translateDraft, translateNote, type AltMediaType } from '../../../lib/server/ai';
+import { AiError, aiReady, ALT_MEDIA_TYPES, cleanDraft, continueText, describeImage, REWRITE_MODES, rewriteText, suggestAlt, suggestAltForImage, suggestFields, suggestTitles, translateDraft, translateNote, type AltMediaType } from '../../../lib/server/ai';
 import { tagPool } from '../../../lib/server/admin';
 import { siteIdentity } from '../../../lib/server/content';
 import { listMediaAssets } from '../../../lib/server/images';
@@ -51,7 +52,7 @@ function streamed(request: Request, work: (signal: AbortSignal) => Promise<Recor
 
 export const POST: APIRoute = async ({ request }) => {
   if (!aiReady()) return Response.json({ error: pt('AI assistance is off: no provider has a key (System → Integrations) or the module is off.') }, { status: 503 });
-  const b = (await request.json().catch(() => null)) as { action?: unknown; from?: unknown; to?: unknown; locale?: unknown; draft?: unknown; mode?: unknown; text?: unknown; title?: unknown; note?: unknown; image?: unknown; mediaType?: unknown; context?: unknown; locales?: unknown; tags?: unknown } | null;
+  const b = (await request.json().catch(() => null)) as { action?: unknown; from?: unknown; to?: unknown; locale?: unknown; draft?: unknown; mode?: unknown; text?: unknown; title?: unknown; note?: unknown; image?: unknown; mediaType?: unknown; context?: unknown; locales?: unknown; tags?: unknown; instruction?: unknown; before?: unknown; after?: unknown } | null;
   const draft = cleanDraft(b?.draft);
   if (b?.action === 'translate' && typeof b.from === 'string' && typeof b.to === 'string' && isLocale(b.from) && isLocale(b.to) && b.from !== b.to) {
     if (!draft.title.trim() && !draft.body.trim()) return Response.json({ error: pt('There is no text to translate in the source language.') }, { status: 400 });
@@ -67,7 +68,19 @@ export const POST: APIRoute = async ({ request }) => {
     const text = b.text.slice(0, 20_000);
     if (countWords(text) < 3) return Response.json({ error: pt('Select a slightly longer text to edit.') }, { status: 400 });
     const [locale, mode, title] = [b.locale, b.mode as (typeof REWRITE_MODES)[number], typeof b.title === 'string' ? b.title.slice(0, 200) : ''];
-    return streamed(request, async (signal) => ({ text: await rewriteText(text, mode, locale, title, signal) }));
+    const instruction = typeof b.instruction === 'string' ? b.instruction.trim().slice(0, 500) : '';
+    if (mode === 'custom' && !instruction) return Response.json({ error: pt('Say in your own words what should change.') }, { status: 400 });
+    return streamed(request, async (signal) => ({ text: await rewriteText(text, mode, locale, title, signal, instruction) }));
+  }
+  if (b?.action === 'continue' && typeof b.locale === 'string' && isLocale(b.locale) && typeof b.before === 'string') {
+    const [locale, input] = [b.locale, { title: typeof b.title === 'string' ? b.title.slice(0, 200) : '', before: b.before, after: typeof b.after === 'string' ? b.after : '' }];
+    if (countWords(`${input.title} ${input.before.slice(-2000)}`) < 5) return Response.json({ error: pt('Write a few words first, so there is something to continue.') }, { status: 400 });
+    return streamed(request, async (signal) => ({ text: await continueText(input, locale, signal) }));
+  }
+  if (b?.action === 'titles' && typeof b.locale === 'string' && isLocale(b.locale)) {
+    if (countWords(draft.body) < 30) return Response.json({ error: pt('Write a little more before asking for suggestions (at least 30 words).') }, { status: 400 });
+    const locale = b.locale;
+    return streamed(request, async (signal) => ({ titles: await suggestTitles(draft, locale, signal) }));
   }
   if (b?.action === 'alt' && typeof b.image === 'string' && ALT_MEDIA_TYPES.includes(b.mediaType as AltMediaType) && typeof b.locale === 'string' && isLocale(b.locale)) {
     // Tarayıcı görseli küçültüp gönderir; 5 MB'tan büyüğü kabul edilmez.

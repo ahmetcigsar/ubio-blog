@@ -64,6 +64,31 @@ export function diffLines(before: string, after: string): DiffLine[] {
   return out;
 }
 
+/** Yan yana görünüm: silinen satırlar solda, yazılanlar sağda, karşılıklı değişenler aynı sırada. */
+export type SideRow = { left?: DiffLine; right?: DiffLine } | { kind: 'fold'; count: number };
+export function sideBySide(lines: (DiffLine | { kind: 'fold'; count: number })[]): SideRow[] {
+  const out: SideRow[] = [];
+  let dels: DiffLine[] = [];
+  let adds: DiffLine[] = [];
+  const flush = () => {
+    for (let i = 0; i < Math.max(dels.length, adds.length); i++) out.push({ left: dels[i], right: adds[i] });
+    dels = [];
+    adds = [];
+  };
+  for (const l of lines) {
+    if (l.kind === 'del') {
+      if (adds.length) flush();
+      dels.push(l);
+    } else if (l.kind === 'add') adds.push(l);
+    else {
+      flush();
+      out.push(l.kind === 'fold' ? l : { left: l, right: l });
+    }
+  }
+  flush();
+  return out;
+}
+
 /** Değişmeyen uzun bölümleri katlar: değişikliklerin çevresinde `context` satır kalır. */
 export function foldSame(lines: DiffLine[], context = 2): (DiffLine | { kind: 'fold'; count: number })[] {
   const near = new Set<number>();
@@ -84,3 +109,40 @@ export function foldSame(lines: DiffLine[], context = 2): (DiffLine | { kind: 'f
   if (run) out.push({ kind: 'fold', count: run });
   return out;
 }
+
+/** Metnin değişmeyen parçası ya da tek başına kabul edilebilen bir değişiklik (`before` → `after`). */
+export type Change = { same: string } | { before: string; after: string };
+
+/** Kelime kelime değişiklikler: birbirine boşlukla bağlı değişiklikler tek parçadır. Parçaların `before`leri birleşince ilk
+ *  metni, `after`leri birleşince ikincisini verir. */
+export function changes(before: string, after: string): Change[] {
+  const a = before.split(/(\s+)/).filter(Boolean);
+  const b = after.split(/(\s+)/).filter(Boolean);
+  const pairs = lcs(a, b);
+  const out: Change[] = [];
+  const change = (x: string, y: string) => {
+    if (!x && !y) return;
+    const last = out[out.length - 1];
+    if (last && 'before' in last) out[out.length - 1] = { before: last.before + x, after: last.after + y };
+    else out.push({ before: x, after: y });
+  };
+  let i = 0;
+  let j = 0;
+  pairs.forEach(([pi, pj], k) => {
+    change(a.slice(i, pi).join(''), b.slice(j, pj).join(''));
+    const word = a[pi]!;
+    const last = out[out.length - 1];
+    const next = pairs[k + 1];
+    const changedNext = next ? next[0] !== pi + 1 || next[1] !== pj + 1 : pi + 1 < a.length || pj + 1 < b.length;
+    // İki değişikliğin arasındaki tek boşluk ayrı bir parça sayılmaz; satır sonu ise ayırır.
+    if (last && 'before' in last && changedNext && /^[ \t]+$/.test(word)) change(word, word);
+    else if (last && 'same' in last) last.same += word;
+    else out.push({ same: word });
+    i = pi + 1;
+    j = pj + 1;
+  });
+  change(a.slice(i).join(''), b.slice(j).join(''));
+  return out;
+}
+/** Reddedilen değişikliklerde eski, ötekilerde yeni metin kalır. */
+export const applyChanges = (list: Change[], rejected: ReadonlySet<number>) => list.map((c, i) => ('same' in c ? c.same : rejected.has(i) ? c.before : c.after)).join('');

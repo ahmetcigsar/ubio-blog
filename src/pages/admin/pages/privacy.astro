@@ -59,7 +59,7 @@ const saved = Astro.url.searchParams.has('saved');
           <div class="field"><label for={`ptitle_${l.code}`}>{pt('Title')}</label><input id={`ptitle_${l.code}`} name={`ptitle_${l.code}`} value={privacy[l.code]?.page.title} maxlength="120" placeholder={PRIVACY_HINT[l.code]} lang={l.code} dir={l.dir} /></div>
           <div class="field">
             <div class="flex items-center justify-between gap-2"><span class="text-sm font-medium">{pt('Text')}</span><button type="button" class="btn ghost small" data-preview={`pbody_${l.code}`} aria-pressed="false">{pt('Preview')}</button></div>
-            <div class="[&_textarea]:max-h-[55dvh] [&_textarea]:overflow-y-auto">
+            <div class="[&_.cm-editor]:max-h-[55dvh]">
               <MarkdownField client:visible id={`pbody_${l.code}-alan`} name={`pbody_${l.code}`} value={privacy[l.code]?.page.body ?? (BUILTIN_LOCALES.includes(l.code) ? defaultPrivacy(l.code) : '')} locale={l.code} dir={l.dir} minHeight="16rem" />
             </div>
             <div class="yazi-onizleme max-h-[55dvh] overflow-y-auto rounded-lg border px-5 py-4" data-preview-of={`pbody_${l.code}`} lang={l.code} dir={l.dir} hidden></div>

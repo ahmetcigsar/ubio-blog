@@ -8,6 +8,7 @@ import Rows from '../components/Rows.astro';
 import Prose from '../components/Prose.astro';
 import Subscribe from '../components/Subscribe.astro';
 import Comments from '../components/Comments.astro';
+import DraftNotes from '../components/DraftNotes.astro';
 import ReviewBox from '../components/ReviewBox.astro';
 import ReviewCards from '../components/ReviewCards.astro';
 import Stars from '../components/Stars.astro';
@@ -28,8 +29,8 @@ import { db, schema } from '../db';
 import { eq } from 'drizzle-orm';
 import { imageSize, imageUrl } from '../lib/server/images';
 
-interface Props { data: NonNullable<ReturnType<typeof getPostBySlug>>; result: FormResult; values?: FormValues; fields?: string[] }
-const { data, result, values = {}, fields = [] } = Astro.props;
+interface Props { data: NonNullable<ReturnType<typeof getPostBySlug>>; result: FormResult; values?: FormValues; fields?: string[]; /** Gizli bağlantıyla açılmış taslak: sonunda not bırakma bölümü olur. */ noting?: boolean }
+const { data, result, values = {}, fields = [], noting = false } = Astro.props;
 const { post, tr, cover, alts } = data;
 // Yazı düzenleyicisindeki "Paylaşım kartı": kapaktan farklı bir görsel seçildiyse kart yerine o paylaşılır.
 const socialImage = post.socialImageId ? db.select().from(schema.images).where(eq(schema.images.id, post.socialImageId)).get() ?? null : null;
@@ -101,7 +102,7 @@ const similar = review ? relatedReviews(locale, post.id, 6).filter((r) => !next.
 >
   <div class="progress" aria-hidden="true"></div>
   <article class:list={['wrap c-posts post', { 'has-toc': toc.length >= 3, 'has-side': side }]}>
-    {post.status !== 'published' && <p class="notice post-draft">{d.draftPreview}</p>}
+    {post.status !== 'published' && <p class="notice post-draft">{noting ? d.draftNotes.intro : d.draftPreview}</p>}
     {/* Başlık: kapak varsa ana sayfadaki öne çıkan yazı gibi tek parça (başlık kapağın üstünde);
         kapak yoksa çerçevesiz, sayfanın zemininde. */}
     <header class:list={['post-head rise', { 'tile has-art': cover }]}>
@@ -185,11 +186,12 @@ const similar = review ? relatedReviews(locale, post.id, 6).filter((r) => !next.
           <ReviewCards locale={locale} rows={similar} level={3} class="is-compact" />
         </section>
       )}
+      {noting && <DraftNotes self={self} target={{ postId: post.id }} textLocale={tr.locale} result={result} values={values} fields={fields} />}
       {newsletterOn() && post.status === 'published' && <div class="tile post-sub"><Subscribe id="yazi" /></div>}
     </div>
   </article>
 
-  {moduleOn('comments') && <div class:list={['wrap post-comments', { 'has-toc': toc.length >= 3 && !side, 'has-side': side }]}>
+  {moduleOn('comments') && !noting && <div class:list={['wrap post-comments', { 'has-toc': toc.length >= 3 && !side, 'has-side': side }]}>
     <Comments rows={comments} open={commentsOpen} self={self} closedText={d.commentsClosed} result={result} values={values} fields={fields} />
   </div>}
 </Base>

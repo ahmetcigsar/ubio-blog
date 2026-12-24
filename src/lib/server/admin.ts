@@ -67,6 +67,12 @@ export const stripUploads = (body: string) => body.replace(UPLOAD_PLACEHOLDER, '
 
 /** Yazıyı kaydeder; `id` yoksa yenisini oluşturur. Kaydedilen yazının kimliğini döndürür.
  *  Taslak başlıksız da kaydedilir (önce metin, sonra başlık yazılabilsin); yayımlamak için metni olan her dilde başlık gerekir. */
+/** Kelime hedefi: 50 ile 50.000 arasında; boş ya da anlamsız bir değer hedefi kaldırır. */
+const cleanGoal = (v: string) => {
+  const n = Math.round(Number(v));
+  return n > 0 ? Math.min(Math.max(n, 50), 50_000) : null;
+};
+
 export async function savePost(form: FormData, id: number | null) {
   // Düzenleyici bütün dillerin alanlarını gönderir; formda hiç alanı olmayan dile (ör. düzenleyici açıkken eklenmiş) dokunulmaz.
   const locales = allLanguages().map((l) => l.code).filter((l) => form.has(`title_${l}`));
@@ -119,7 +125,7 @@ export async function savePost(form: FormData, id: number | null) {
   // Kategori yalnızca formda varsa değişir (API ile gelen eski istemciler alanı göndermeyebilir).
   const wantedCategory = form.has('categoryId') ? Number(s(form, 'categoryId', 12)) || null : undefined;
   if (wantedCategory && !getPostCategory(wantedCategory)) throw new FormError(pt('Category not found.'));
-  const values = { status, publishedAt, coverImageId, ...(wantedCategory !== undefined ? { categoryId: wantedCategory } : {}), commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', announce: form.get('announce') === 'on', syndicate: form.get('syndicate') === 'on', seoNoindex: form.get('seoNoindex') === 'on', socialImageId, updatedAt: new Date() } as const;
+  const values = { status, publishedAt, coverImageId, ...(wantedCategory !== undefined ? { categoryId: wantedCategory } : {}), commentsOpen: form.get('commentsOpen') === 'on', featured: form.get('featured') === 'on', announce: form.get('announce') === 'on', syndicate: form.get('syndicate') === 'on', seoNoindex: form.get('seoNoindex') === 'on', socialImageId, ...(form.has('wordGoal') ? { wordGoal: cleanGoal(s(form, 'wordGoal', 8)) } : {}), updatedAt: new Date() } as const;
   const postId = existing
     ? (db.update(posts).set(values).where(eq(posts.id, existing.id)).run(), existing.id)
     : db.insert(posts).values({ ...values, contentUpdatedAt: new Date() }).returning({ id: posts.id }).get().id;
@@ -207,18 +213,19 @@ const metaOf = (r: Pick<TranslationRow, 'excerpt' | 'tags' | 'series' | 'seoTitl
 });
 const metaKey = (r: Parameters<typeof metaOf>[0]) => JSON.stringify(metaOf(r));
 
-function keepRevision(before: TranslationRow, opts: { force: boolean; published?: boolean }) {
+/** `label`: sürüme verilen ad. Adı olan sürüm son otuzun dışında kalsa da silinmez. */
+function keepRevision(before: TranslationRow, opts: { force: boolean; published?: boolean; label?: string }) {
   if (!before.body.trim()) return;
   const where = and(eq(postRevisions.postId, before.postId), eq(postRevisions.locale, before.locale));
   const last = db.select().from(postRevisions).where(where).orderBy(desc(postRevisions.createdAt), desc(postRevisions.id)).get();
   if (last && last.title === before.title && last.body === before.body && JSON.stringify(last.meta ?? null) === metaKey(before)) {
-    if (opts.published && !last.published) db.update(postRevisions).set({ published: true }).where(eq(postRevisions.id, last.id)).run();
+    if ((opts.published && !last.published) || opts.label) db.update(postRevisions).set({ published: last.published || Boolean(opts.published), ...(opts.label ? { label: opts.label } : {}) }).where(eq(postRevisions.id, last.id)).run();
     return;
   }
   if (!opts.force && last && Date.now() - last.createdAt.getTime() < REVISION_GAP_MS) return;
-  db.insert(postRevisions).values({ postId: before.postId, locale: before.locale, title: before.title, body: before.body, meta: metaOf(before), published: Boolean(opts.published) }).run();
-  const keep = db.select({ id: postRevisions.id }).from(postRevisions).where(where).orderBy(desc(postRevisions.createdAt), desc(postRevisions.id)).limit(REVISION_KEEP).all().map((r) => r.id);
-  if (keep.length === REVISION_KEEP) db.delete(postRevisions).where(and(where, notInArray(postRevisions.id, keep))).run();
+  db.insert(postRevisions).values({ postId: before.postId, locale: before.locale, title: before.title, body: before.body, meta: metaOf(before), published: Boolean(opts.published), label: opts.label ?? null }).run();
+  const keep = db.select({ id: postRevisions.id }).from(postRevisions).where(and(where, isNull(postRevisions.label))).orderBy(desc(postRevisions.createdAt), desc(postRevisions.id)).limit(REVISION_KEEP).all().map((r) => r.id);
+  if (keep.length === REVISION_KEEP) db.delete(postRevisions).where(and(where, isNull(postRevisions.label), notInArray(postRevisions.id, keep))).run();
 }
 
 /** Eski bir sürüm geri yüklenmeden önce sunucudaki o anki metni, aralık beklemeden sürüm olarak saklar.
@@ -226,6 +233,34 @@ function keepRevision(before: TranslationRow, opts: { force: boolean; published?
 export function snapshotRevision(postId: number, locale: Locale) {
   const row = db.select().from(postTranslations).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).get();
   if (row) keepRevision(row, { force: true });
+}
+const REVISION_LABEL_MAX = 80;
+export interface VersionText { title: string; body: string; excerpt?: string; tags?: string; series?: string; seoTitle?: string; seoDescription?: string; focusKeyword?: string }
+/** İstekten gelen metin: yalnızca yazı olan alanlar alınır. */
+export function versionText(v: unknown): VersionText {
+  const d = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const one = (k: string, max: number) => (typeof d[k] === 'string' ? (d[k] as string).slice(0, max) : undefined);
+  return { title: one('title', 200) ?? '', body: one('body', 500_000) ?? '', excerpt: one('excerpt', 400), tags: one('tags', 300), series: one('series', 80), seoTitle: one('seoTitle', 120), seoDescription: one('seoDescription', 300), focusKeyword: one('focusKeyword', 200) };
+}
+/** Düzenleyicideki metni (kaydedilmemiş değişiklikleriyle) adıyla saklar. */
+export function nameVersion(postId: number, locale: Locale, name: string, text: VersionText) {
+  const row = db.select().from(postTranslations).where(and(eq(postTranslations.postId, postId), eq(postTranslations.locale, locale))).get();
+  const label = name.trim().slice(0, REVISION_LABEL_MAX);
+  const body = stripUploads(text.body).trim();
+  if (!row) throw new FormError(pt('Save the post first.'));
+  if (!label || !body) throw new FormError(pt('Write a name for the version.'));
+  const or = (v: string | undefined, was: string | null) => (v === undefined ? was : v.trim() || null);
+  keepRevision({
+    ...row, title: text.title.trim().slice(0, 200), body,
+    excerpt: or(text.excerpt, row.excerpt), series: or(text.series, row.series), seoTitle: or(text.seoTitle, row.seoTitle), seoDescription: or(text.seoDescription, row.seoDescription), focusKeyword: or(text.focusKeyword, row.focusKeyword),
+    tags: text.tags === undefined ? row.tags : splitList(text.tags),
+  }, { force: true, label });
+}
+/** Sürümün adını değiştirir; boş ad, adı kaldırır (sürüm yeniden son otuz kuralına girer). */
+export function labelRevision(id: number, name: string) {
+  const label = name.trim().slice(0, REVISION_LABEL_MAX) || null;
+  if (!db.update(postRevisions).set({ label }).where(eq(postRevisions.id, id)).returning({ id: postRevisions.id }).get()) throw new FormError(pt('Version not found.'));
+  return label;
 }
 
 /** Sürüm listesi (metinsiz) ve tek bir sürümün tamamı. */
@@ -236,7 +271,7 @@ export function listRevisions(postId: number) {
     .where(eq(postRevisions.postId, postId))
     .orderBy(desc(postRevisions.createdAt), desc(postRevisions.id))
     .all()
-    .map((r) => ({ id: r.id, locale: r.locale, title: r.title, words: countWords(r.body), published: r.published, createdAt: r.createdAt.toISOString() }));
+    .map((r) => ({ id: r.id, locale: r.locale, title: r.title, words: countWords(r.body), published: r.published, label: r.label, createdAt: r.createdAt.toISOString() }));
 }
 export const getRevision = (id: number) => db.select().from(postRevisions).where(eq(postRevisions.id, id)).get() ?? null;
 
@@ -304,7 +339,7 @@ export function duplicatePost(id: number) {
   const src = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!src) throw new FormError(pt('Post not found.'));
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
-  const copyId = db.insert(posts).values({ status: 'draft', categoryId: src.categoryId, commentsOpen: src.commentsOpen, featured: false, announce: announceDefault() }).returning({ id: posts.id }).get().id;
+  const copyId = db.insert(posts).values({ status: 'draft', categoryId: src.categoryId, commentsOpen: src.commentsOpen, featured: false, announce: announceDefault(), wordGoal: src.wordGoal }).returning({ id: posts.id }).get().id;
   for (const t of trs) {
     // Kopya eki: varsayılan dilde "kopya", diğer dillerde "copy"; başlık düzenleyicide düzeltilir.
     const title = `${t.title} (${t.locale === 'tr' ? 'kopya' : 'copy'})`.slice(0, 200);
@@ -560,6 +595,7 @@ export interface PostSnapshot {
   notified: boolean;
   /** Gizli önizleme bağlantısının belirteci; yoksa bağlantı kapalı. */
   previewToken: string | null;
+  wordGoal: number | null;
   cover: { id: string; url: string; alt: string } | null;
   /** Paylaşım kartı için kapaktan farklı görsel. */
   socialImage: { id: string; url: string; alt: string } | null;
@@ -589,7 +625,7 @@ export function markTranslationFresh(postId: number, locale: Locale) {
 
 /** Yazı düzenleyicisinin açılış durumu; kayıttan sonra da aynı biçimde döner. */
 export function postSnapshot(id: number | null): PostSnapshot | null {
-  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, categoryId: null, review: reviewsOn() ? blankReview() : null, announce: announceDefault(), syndicate: false, shares: [], seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {}, deletedAt: null, announceAfter: null, autosave: null, stale: [] };
+  if (id === null) return { id: null, status: 'draft', publishedAt: '', updatedAt: null, commentsOpen: getSettings().commentsDefault !== 'off', featured: false, categoryId: null, wordGoal: null, review: reviewsOn() ? blankReview() : null, announce: announceDefault(), syndicate: false, shares: [], seoNoindex: false, notified: false, previewToken: null, cover: null, socialImage: null, drafts: {}, deletedAt: null, announceAfter: null, autosave: null, stale: [] };
   const post = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!post) return null;
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
@@ -621,6 +657,7 @@ export function postSnapshot(id: number | null): PostSnapshot | null {
     seoNoindex: post.seoNoindex,
     notified: Boolean(post.notifiedAt) && !queued,
     previewToken: post.previewToken,
+    wordGoal: post.wordGoal,
     cover: cover ? { id: cover.id, url: imageUrl(cover, 960), alt: cover.alt ?? '' } : null,
     socialImage: social ? { id: social.id, url: imageUrl(social, 960), alt: social.alt ?? '' } : null,
     drafts,

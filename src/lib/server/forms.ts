@@ -2,12 +2,14 @@
 import { pt } from '../pt';
 import { adm } from '../admin-path';
 import type { APIContext } from 'astro';
+import type { Locale } from '../i18n';
 import { and, eq, or } from 'drizzle-orm';
 import { commentsAt, type CommentTarget } from './content';
 import { db, schema } from '../../db';
 import { env } from './env';
 import { sendEmail } from './email';
 import { contactTopics } from './contact-topics';
+import { addDraftNote, type NoteTarget } from './draft-notes';
 import { emit, queueMail, queuePush } from './outbox';
 import { hashIp, limitIp, postedForm, verifyTurnstile } from './security';
 import { asksSomething, mustHold, spamReason } from './spam';
@@ -145,5 +147,24 @@ export async function submitMessage(ctx: Ctx): Promise<FormOutcome> {
   const title = [pt('Contact form: {name}', { name }), topic].filter(Boolean).join(' · ');
   queuePush({ title, body, url: link, tag: `mesaj-${id}` });
   if (rules.notifyMessages && !rules.digest) notify(title, pt('{name} <{email}> wrote:\n\n{body}\n\n{siteUrl}{v5}', { name, email, body, siteUrl: env.siteUrl, v5: link }), email);
+  return { result: 'ok', values: {} };
+}
+
+/** Gizli önizleme bağlantısından bırakılan not. Bağlantının belirteci sayfada doğrulanmıştır (bkz. pages/posts/[slug]). */
+export async function submitDraftNote(ctx: Ctx, at: NoteTarget, draft: { title: string; locale: Locale }): Promise<FormOutcome> {
+  const form = await postedForm(ctx.request);
+  const values = { name: clean(form.get('name'), 60), body: clean(form.get('body'), 2000), quote: clean(form.get('quote'), 500).replace(/\s+/g, ' ') };
+  if (clean(form.get('website'), 200)) return { result: 'ok', values: {} };
+  if (!limitIp('taslak-notu', ctx.locals.ip, 30, 10 * 60_000)) return { result: 'limited', values };
+  const bad = failed({ name: !values.name, body: values.body.length < 2 });
+  if (bad.length) return { result: 'invalid', values, fields: bad };
+  if (!addDraftNote(at, { locale: draft.locale, name: values.name, body: values.body, quote: values.quote || null })) return { result: 'limited', values };
+  const link = adm('postId' in at ? `/posts/${at.postId}` : `/pages/${at.pageId}`);
+  const title = pt('New note on the draft: {title}', { title: draft.title || pt('Untitled') });
+  if (!ctx.locals.admin) {
+    queuePush({ title, body: `${values.name}: ${values.body}`, url: link, tag: `taslak-notu-${'postId' in at ? at.postId : `s${at.pageId}`}` });
+    const rules = commentRules();
+    if (rules.notifyComments && !rules.digest) notify(title, `${values.name}:\n${values.quote ? `\n“${values.quote}”\n` : ''}\n${values.body}\n\n${env.siteUrl}${link}`);
+  }
   return { result: 'ok', values: {} };
 }

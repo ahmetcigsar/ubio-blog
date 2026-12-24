@@ -929,7 +929,7 @@ export function withoutImage(text: string, id: string) {
   const out = text
     .replace(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, (all, url: string) => (has(url) ? GONE : all))
     .replace(/<img\b[^>]*>/gi, (all) => (has(all) ? GONE : all))
-    .replace(/\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, (all, label: string, url: string) => (has(url) ? label : all));
+    .replace(/\[?\[([^\]]*)\]\]?\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, (all, label: string, url: string) => (has(url) ? label : all));
   if (out === text) return text;
   // Tek başına duran görsel satırıyla ve ardındaki boş satırla birlikte gider (paragraf aralığı ikiye katlanmasın).
   return out.replace(/(^|\n)[ \t]*\u0000[ \t]*\n[ \t]*\n/g, '$1').replace(/(^|\n)[ \t]*\u0000[ \t]*(?:\n|$)/g, '$1').replaceAll(GONE, '');

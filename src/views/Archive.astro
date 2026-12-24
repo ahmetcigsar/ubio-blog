@@ -11,7 +11,7 @@ import Subscribe from '../components/Subscribe.astro';
 import { t, path } from '../lib/i18n';
 import { formatDate } from '../lib/format';
 import { renderMarkdown, plainExcerpt } from '../lib/server/markdown';
-import { letterForWeb, listArchive, newsletterOn, type archiveIssue } from '../lib/server/newsletter';
+import { listArchive, newsletterOn, type archiveIssue } from '../lib/server/newsletter';
 import { newsletterFeedPath } from '../lib/server/rss';
 import { breadcrumbLd, graphLd } from '../lib/server/seo';
 
@@ -25,7 +25,7 @@ const trail = [{ name: d.nav.newsletter, path: base }, ...(issue ? [{ name: issu
 ---
 <Base
   title={issue ? issue.subject : d.nav.newsletter}
-  description={issue ? plainExcerpt(letterForWeb(issue.body), 160) : d.sectionIntro.newsletter}
+  description={issue ? plainExcerpt(issue.body, 160) : d.sectionIntro.newsletter}
   current="newsletter"
   altPath={issue ? null : undefined}
   langPath={(l) => (issue?.locales.includes(l) ? `${path(l, 'newsletter')}/${issue.id}` : path(l, 'newsletter'))}
@@ -39,7 +39,7 @@ const trail = [{ name: d.nav.newsletter, path: base }, ...(issue ? [{ name: issu
           <Back href={base} label={d.nav.newsletter} />
         </Band>
         <article class="tile letter reveal">
-          <Prose html={renderMarkdown(letterForWeb(issue.body), { locale })} />
+          <Prose html={renderMarkdown(issue.body, { locale })} />
         </article>
       </>
     ) : (
@@ -48,7 +48,7 @@ const trail = [{ name: d.nav.newsletter, path: base }, ...(issue ? [{ name: issu
         {rows.length === 0 && <Empty text={d.noIssues} href={path(locale, 'posts')} label={d.allPosts} />}
         {rows.length > 0 && (
           <div class="tile issues">
-            <Rows locale={locale} items={rows.map((r) => ({ href: `${base}/${r.id}`, title: r.subject, text: plainExcerpt(letterForWeb(r.body), 160), date: r.sentAt }))} />
+            <Rows locale={locale} items={rows.map((r) => ({ href: `${base}/${r.id}`, title: r.subject, text: plainExcerpt(r.body, 160), date: r.sentAt }))} />
           </div>
         )}
         {rows.length > 0 && <p class="small feed"><a href={newsletterFeedPath(locale)}>{d.rss}</a></p>}

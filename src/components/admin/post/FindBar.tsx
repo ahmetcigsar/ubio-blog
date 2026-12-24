@@ -1,8 +1,7 @@
 import { pt } from '@/lib/pt';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
-import { insertText } from './markdown';
-import { revealCaret } from './editing';
+import type { EditorHandle } from './cm/handle';
 
 /** Büyük-küçük harf farkı gözetmeden (Türkçe kurallarıyla) bütün eşleşmelerin başlangıçları. */
 export function findAll(text: string, needle: string): number[] {
@@ -17,7 +16,7 @@ export function findAll(text: string, needle: string): number[] {
 }
 
 /** Bul ve değiştir (⌘F): eşleşme sayısı, önceki/sonraki, tekini ya da hepsini değiştirme. */
-export function FindBar({ area, value, onClose }: { area: React.RefObject<HTMLTextAreaElement | null>; value: string; onClose: () => void }) {
+export function FindBar({ area, value, onClose }: { area: React.RefObject<EditorHandle | null>; value: string; onClose: () => void }) {
   const [find, setFind] = useState(() => {
     const el = area.current;
     const sel = el ? el.value.slice(el.selectionStart, el.selectionEnd) : '';
@@ -33,6 +32,15 @@ export function FindBar({ area, value, onClose }: { area: React.RefObject<HTMLTe
     input.current?.select();
   }, []);
 
+  // Bütün eşleşmeler metinde işaretlenir, üstünde durulan daha belirgindir.
+  useEffect(() => {
+    area.current?.mark('arama', hits.map((h, i) => ({ from: h, to: h + find.length, className: i === current ? 'cm-bulunan cm-bulunan-simdi' : 'cm-bulunan' })));
+  }, [area, hits, find, current]);
+  useEffect(() => {
+    const el = area.current;
+    return () => el?.mark('arama', []);
+  }, [area]);
+
   /** Eşleşmeyi seçer ve görünür yere kaydırır; odak arama kutusunda kalır ki yazmaya devam edilebilsin. */
   const show = (i: number, focusArea = false) => {
     const el = area.current;
@@ -40,7 +48,7 @@ export function FindBar({ area, value, onClose }: { area: React.RefObject<HTMLTe
     const k = ((i % hits.length) + hits.length) % hits.length;
     setCurrent(k);
     el.setSelectionRange(hits[k]!, hits[k]! + find.length);
-    revealCaret(el, hits[k]!);
+    el.reveal(hits[k]!);
     if (focusArea) el.focus();
   };
   const step = (dir: 1 | -1) => {
@@ -61,7 +69,7 @@ export function FindBar({ area, value, onClose }: { area: React.RefObject<HTMLTe
     const el = area.current;
     if (!el || !hits.length) return;
     const k = current >= 0 && current < hits.length ? current : 0;
-    insertText(el, hits[k]!, hits[k]! + find.length, replace);
+    el.replace(hits[k]!, hits[k]! + find.length, replace);
     input.current?.focus();
   };
   const replaceAll = () => {
@@ -75,7 +83,7 @@ export function FindBar({ area, value, onClose }: { area: React.RefObject<HTMLTe
       last = h + find.length;
     }
     out += el.value.slice(last);
-    insertText(el, 0, el.value.length, out);
+    el.replace(0, el.value.length, out);
     input.current?.focus();
   };
 
@@ -97,7 +105,7 @@ export function FindBar({ area, value, onClose }: { area: React.RefObject<HTMLTe
   return (
     <div className="mt-2 grid gap-1.5 rounded-lg border bg-card p-1.5" role="search" aria-label={pt('Find and replace')} onKeyDown={onKey}>
       <div className="flex items-center gap-1.5">
-        <input ref={input} value={find} onChange={(e) => { setFind(e.target.value); setCurrent(-1); }} placeholder={pt('Find')} aria-label={pt('Find')} className={box} />
+        <input ref={input} value={find} onChange={(e) => { setFind(e.target.value); setCurrent(-1); }} dir="auto" placeholder={pt('Find')} aria-label={pt('Find')} className={box} />
         <span className="tnum w-16 shrink-0 text-center text-xs text-muted-foreground" aria-live="polite">
           {find ? (hits.length ? `${current >= 0 ? current + 1 : '–'} / ${hits.length}` : pt('none')) : ''}
         </span>
@@ -106,7 +114,7 @@ export function FindBar({ area, value, onClose }: { area: React.RefObject<HTMLTe
         <button type="button" className={btn} onClick={() => { onClose(); area.current?.focus(); }} aria-label={pt('Close')} title={pt('Close (esc)')}><X className="size-4" /></button>
       </div>
       <div className="flex items-center gap-1.5">
-        <input value={replace} onChange={(e) => setReplace(e.target.value)} placeholder={pt('Replace')} aria-label={pt('Replace with')} className={box} />
+        <input value={replace} onChange={(e) => setReplace(e.target.value)} dir="auto" placeholder={pt('Replace')} aria-label={pt('Replace with')} className={box} />
         <button type="button" className={text} onClick={replaceOne} disabled={!hits.length}>{pt('Replace')}</button>
         <button type="button" className={text} onClick={replaceAll} disabled={!hits.length}>{pt('All')}</button>
       </div>

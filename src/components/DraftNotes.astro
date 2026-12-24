@@ -1,0 +1,153 @@
+---
+// Taslak notları: gizli önizleme bağlantısını açan kişinin notları ve not formu. Metinde seçilen bölüme not bırakmak
+// için küçük bir pencere açılır (betik); betiksiz tarayıcıda form metnin sonunda durur ve notun tamamı için kullanılır.
+// Gönderimi sayfanın kendisi karşılar (bkz. lib/server/forms → submitDraftNote).
+import { t } from '../lib/i18n';
+import { formatDate } from '../lib/format';
+import { openDraftNotes, type NoteTarget } from '../lib/server/draft-notes';
+import type { Locale } from '../lib/i18n';
+import type { FormResult, FormValues } from '../lib/server/forms';
+
+interface Props { target: NoteTarget; /** Sayfanın adresi: form oraya gönderilir. */ self: string; textLocale: Locale; result: FormResult; values?: FormValues; fields?: string[] }
+const { target, self, textLocale, result, values = {}, fields = [] } = Astro.props;
+const locale = Astro.locals.locale;
+const all = t(locale);
+const d = all.draftNotes;
+const notes = openDraftNotes(target, textLocale);
+const sent = Astro.url.searchParams.get('not') === 'ok' && !result;
+const error = result === 'limited' ? all.rateLimited : result && result !== 'ok' ? all.commentError : '';
+const token = Astro.url.searchParams.get('onizleme') ?? '';
+const flag = (name: string) => (fields.includes(name) ? { 'aria-invalid': 'true' as const, 'aria-describedby': 'dn-err' } : {});
+---
+<section class="tile dn" id="taslak-notlari" aria-labelledby="dn-h" data-taslak-notlari>
+  <h2 id="dn-h" class="tile-h">{d.title}</h2>
+  <p class="muted small">{d.lead}</p>
+  <div data-dn-liste>
+    {sent && <p class="notice" role="status">{d.sent}</p>}
+    {notes.length > 0 && (
+      <ol class="dn-list">
+        {notes.map((n) => (
+          <li>
+            {n.quote && <blockquote class="dn-quote">{n.quote}</blockquote>}
+            <p class="dn-body">{n.body}</p>
+            <p class="muted small">{n.name}, <time datetime={n.createdAt.toISOString()}>{formatDate(n.createdAt, locale)}</time></p>
+          </li>
+        ))}
+      </ol>
+    )}
+  </div>
+  <div data-dn-yer>
+    <form method="post" action={`${self}?onizleme=${encodeURIComponent(token)}#taslak-notlari`} class="stack dn-form" data-dn-form>
+      <p id="dn-err" class="notice error" role="alert" data-dn-hata hidden={!error}>{error}</p>
+      <div class="dn-picked" data-dn-alinti hidden={!values.quote}>
+        <p class="small muted">{d.quote}</p>
+        <blockquote class="dn-quote" data-dn-metin>{values.quote}</blockquote>
+        <button type="button" class="btn ghost small" data-dn-kaldir>{d.general}</button>
+      </div>
+      <input type="hidden" name="quote" value={values.quote ?? ''} data-dn-girdi />
+      <div class="field"><label for="dn-body">{d.note}</label><textarea id="dn-body" name="body" required minlength="2" maxlength="2000" rows="4" {...flag('body')}>{values.body}</textarea></div>
+      <div class="field"><label for="dn-name">{all.name}</label><input id="dn-name" name="name" value={values.name} required maxlength="60" autocomplete="name" {...flag('name')} /></div>
+      <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+      <p class="dn-acts"><button class="btn" type="submit">{d.send}</button><button class="btn ghost" type="button" data-dn-kapat hidden>{d.close}</button></p>
+    </form>
+  </div>
+  <dialog class="dn-dialog" aria-labelledby="dn-h" data-dn-pencere></dialog>
+  <button type="button" class="btn small dn-add" data-dn-ekle hidden>{d.add}</button>
+  <p class="dn-toast" role="status" data-dn-bildirim hidden>{d.sent}</p>
+</section>
+<style>
+  .dn { gap: 1rem; padding: clamp(1.25rem, 3.5vw, 2.25rem); scroll-margin-top: 6rem; }
+  .dn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+  .dn-list li { display: grid; gap: 0.35rem; padding: 0.9rem 1rem; border: 1px solid var(--line); border-radius: var(--r-md); }
+  .dn-quote { margin: 0; padding: 0.45rem 0.75rem; border: 1px solid color-mix(in srgb, var(--c) 28%, var(--line)); border-radius: 0.6rem; background: color-mix(in srgb, var(--c) 9%, var(--tile)); font-size: 0.92rem; color: var(--ink-2); overflow-wrap: anywhere; max-height: 7.5rem; overflow-y: auto; }
+  .dn-body { white-space: pre-line; overflow-wrap: anywhere; }
+  .dn-form textarea { min-height: 6rem; }
+  .dn-picked { display: grid; gap: 0.5rem; justify-items: start; }
+  .dn-acts { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+  .dn [hidden] { display: none; }
+  .dn-dialog { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; margin: auto; padding: 1.4rem; border: 1px solid var(--line-2); border-radius: var(--r-lg, 1.25rem); background: var(--tile); color: var(--ink); }
+  .dn-dialog::backdrop { background: rgb(4 5 8 / 0.45); }
+  .dn-add { position: fixed; z-index: 60; box-shadow: 0 10px 28px -10px var(--shade); }
+  .dn-toast { position: fixed; z-index: 60; inset-block-end: max(1.25rem, env(safe-area-inset-bottom)); inset-inline: 0; width: fit-content; margin-inline: auto; padding: 0.7rem 1.2rem; border-radius: var(--r-btn); background: var(--ink); color: var(--bg); font-weight: 650; }
+</style>
+<script>
+  // Metinde seçim yapılınca "Not ekle" düğmesi çıkar; form küçük bir pencereye taşınır, not gönderilince sayfa
+  // yenilenmeden liste tazelenir (okur metindeki yerini kaybetmez).
+  const root = document.querySelector<HTMLElement>('[data-taslak-notlari]');
+  const prose = document.querySelector<HTMLElement>('.prose');
+  if (root) {
+    const q = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-dn-${name}]`)!;
+    const [form, home, dialog, add, toast] = [q<HTMLFormElement>('form'), q('yer'), q<HTMLDialogElement>('pencere'), q<HTMLButtonElement>('ekle'), q('bildirim')];
+    const [picked, words, input, close, error] = [q('alinti'), q('metin'), q<HTMLInputElement>('girdi'), q<HTMLButtonElement>('kapat'), q('hata')];
+    const quote = (text: string) => {
+      input.value = text;
+      words.textContent = text;
+      picked.hidden = !text;
+    };
+    let chosen = '';
+    const follow = () => {
+      const s = getSelection();
+      const range = s && !s.isCollapsed && s.rangeCount ? s.getRangeAt(0) : null;
+      chosen = range && prose?.contains(range.commonAncestorContainer) ? s!.toString().replace(/\s+/g, ' ').trim().slice(0, 500) : '';
+      if (!range || chosen.length < 2 || dialog.open) return void (add.hidden = true);
+      add.hidden = false;
+      const at = range.getBoundingClientRect();
+      const [w, h] = [add.offsetWidth, add.offsetHeight];
+      // Dokunmatik ekranda sistemin kendi seçim menüsü üstte çıkar: düğme seçimin altında durur.
+      const below = matchMedia('(pointer: coarse)').matches || at.top < h + 80;
+      const top = below ? at.bottom + 14 : at.top - h - 10;
+      add.style.top = `${Math.min(Math.max(top, 72), innerHeight - h - 12)}px`;
+      add.style.left = `${Math.min(Math.max(at.left + at.width / 2 - w / 2, 12), innerWidth - w - 12)}px`;
+    };
+    document.addEventListener('selectionchange', follow);
+    addEventListener('scroll', () => add.hidden || follow(), { passive: true });
+    // Basınca seçim kaybolmasın.
+    add.addEventListener('pointerdown', (e) => e.preventDefault());
+    add.addEventListener('click', () => {
+      quote(chosen);
+      error.hidden = true;
+      dialog.append(form);
+      close.hidden = false;
+      add.hidden = true;
+      dialog.showModal();
+      form.querySelector('textarea')?.focus();
+    });
+    close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => {
+      close.hidden = true;
+      quote('');
+      home.append(form);
+    });
+    q('kaldir').addEventListener('click', () => quote(''));
+    let timer: ReturnType<typeof setTimeout>;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const button = form.querySelector<HTMLButtonElement>('[type=submit]')!;
+      button.disabled = true;
+      try {
+        const res = await fetch(form.action, { method: 'POST', body: new FormData(form) });
+        const next = new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('[data-taslak-notlari]');
+        // Yanıtta bölüm yoksa (bağlantı kapatılmış ya da yazı yayımlanmış) form olağan yoldan gönderilir.
+        if (!next) return void form.submit();
+        const bad = next.querySelector<HTMLElement>('[data-dn-hata]');
+        if (bad && !bad.hidden) {
+          error.textContent = bad.textContent;
+          error.hidden = false;
+          return;
+        }
+        q('liste').replaceChildren(...next.querySelector('[data-dn-liste]')!.querySelectorAll('.dn-list'));
+        error.hidden = true;
+        form.querySelector('textarea')!.value = '';
+        quote('');
+        if (dialog.open) dialog.close();
+        toast.hidden = false;
+        clearTimeout(timer);
+        timer = setTimeout(() => (toast.hidden = true), 3500);
+      } catch {
+        form.submit();
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+</script>

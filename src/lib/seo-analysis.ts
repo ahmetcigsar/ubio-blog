@@ -67,6 +67,8 @@ function lowerCase(s: string, locale: Locale) {
     return s.toLowerCase();
   }
 }
+/** Anahtar kelime aramasının kullandığı katlanmış metin. */
+export const foldText = (s: string, locale: Locale) => fold(s, locale);
 const fold = (s: string, locale: Locale) =>
   lowerCase(s, locale).replace(/[’'`]/g, "'").replace(/\s+/g, ' ').trim();
 
@@ -77,8 +79,10 @@ export function plainText(md: string) {
     .replace(/`[^`]*`/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[\^[^\]]+\]:?/g, ' ')
+    .replace(/\[\[([^\]\n]*)\]\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/^(?:\[![^\]\s]{2,12}\]|\[[ xX]\])\s*/gm, '')
     .replace(/[*_~|]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -145,7 +149,7 @@ export function analyzeSeo(i: SeoInput): SeoReport {
 
   const headings = [...i.body.matchAll(/^\s{0,3}#{2,3}\s+(.+)$/gm)].map((m) => m[1]!);
   const images = [...i.body.matchAll(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g)].map((m) => ({ alt: m[1]! }));
-  const links = [...i.body.matchAll(/(?<!!)\[[^\]]*\]\(([^)\s]+)[^)]*\)/g)].map((m) => m[1]!);
+  const links = [...i.body.matchAll(/(?<!!)\[[^\]]*\]?\]\(([^)\s]+)[^)]*\)/g)].map((m) => m[1]!);
   const isInternal = (u: string) => u.startsWith('/') || u.startsWith('#') || u.includes(`//${i.host}`) || u.includes(`//www.${i.host}`);
   const internal = links.filter(isInternal).length;
   const external = links.filter((u) => /^https?:\/\//.test(u) && !isInternal(u)).length;

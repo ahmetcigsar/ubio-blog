@@ -122,6 +122,8 @@ export const posts = sqliteTable('posts', {
   announce: integer('announce', { mode: 'boolean' }).notNull().default(true),
   /** Taslağı oturum açmadan okutan gizli bağlantının belirteci; boşsa bağlantı kapalıdır. */
   previewToken: text('preview_token'),
+  /** Yazarın kendine koyduğu kelime hedefi; yalnızca düzenleyicide görünür. */
+  wordGoal: integer('word_goal'),
   /** SEO: yazı arama motorlarının dizinine girmesin (sayfa açılır, site haritasında yer almaz). */
   seoNoindex: integer('seo_noindex', { mode: 'boolean' }).notNull().default(false),
   /** Paylaşım kartına kapaktan farklı bir görsel (bütün dillerde aynı); boşsa kapak ya da üretilen kart. */
@@ -312,6 +314,8 @@ export const sitePageRevisions = sqliteTable(
     body: text('body').notNull(),
     meta: text('meta', { mode: 'json' }).$type<RevisionMeta>(),
     published: integer('published', { mode: 'boolean' }).notNull().default(false),
+    /** Verilen ad; adı olan sürüm eskiyince silinmez. */
+    label: text('label'),
     createdAt: ts('created_at').notNull().default(now),
   },
   (t) => [index('site_page_revision_idx').on(t.pageId, t.locale, t.createdAt)],
@@ -579,11 +583,31 @@ export const postRevisions = sqliteTable(
     meta: text('meta', { mode: 'json' }).$type<RevisionMeta>(),
     /** Bu metin yayımlanma anındaki hâliydi. */
     published: integer('published', { mode: 'boolean' }).notNull().default(false),
+    /** Verilen ad; adı olan sürüm eskiyince silinmez. */
+    label: text('label'),
     createdAt: ts('created_at').notNull().default(now),
   },
   (t) => [index('revision_post_idx').on(t.postId, t.locale, t.createdAt)],
 );
 export type RevisionMeta = { excerpt?: string | null; tags?: string[]; series?: string | null; seoTitle?: string | null; seoDescription?: string | null; focusKeyword?: string | null; summary?: string | null };
+
+/** Gizli önizleme bağlantısını açan birinin taslağa bıraktığı not. Yazının ya da sayfanındır (ikisinden biri doludur). */
+export const draftNotes = sqliteTable(
+  'draft_notes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    postId: integer('post_id').references(() => posts.id, { onDelete: 'cascade' }),
+    pageId: integer('page_id').references(() => sitePages.id, { onDelete: 'cascade' }),
+    locale: text('locale').$type<Locale>().notNull(),
+    /** Notun ait olduğu metin parçası (okurun seçtiği); boşsa not yazının tamamı içindir. */
+    quote: text('quote'),
+    body: text('body').notNull(),
+    name: text('name').notNull(),
+    resolved: integer('resolved', { mode: 'boolean' }).notNull().default(false),
+    createdAt: ts('created_at').notNull().default(now),
+  },
+  (t) => [index('draft_note_post_idx').on(t.postId), index('draft_note_page_idx').on(t.pageId)],
+);
 
 /** Yayındaki yazının henüz yayına alınmamış değişiklikleri (WordPress'in otomatik kaydı gibi): yazı başına tek kayıt,
  *  düzenleyicinin bütün durumu JSON olarak. Başka cihazdan açınca geri yüklenebilir; "Güncelle" ile silinir. */

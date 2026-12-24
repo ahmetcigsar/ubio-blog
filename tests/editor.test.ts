@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { hasItalic, importMarkdown, indentList, linkOnPaste, nextFootnote, outline, parseFrontmatter, smartEnter, stats } from '../src/components/admin/post/editing';
 import { diffLines, foldSame } from '../src/components/admin/post/diff';
 import { findAll } from '../src/components/admin/post/FindBar';
-import { highlight } from '../src/components/admin/post/highlight';
+import { inline, type Token } from '../src/components/admin/post/highlight';
 
 describe('akıllı listeler', () => {
   it('madde listesini sürdürür', () => {
@@ -274,32 +274,18 @@ describe('yapay zekâ yardımı', async () => {
   });
 });
 
-describe('Markdown görünümü', () => {
-  const kinds = (src: string) => highlight(src).map((t) => `${t.kinds.join('+') || '-'}:${t.text}`);
-  const samples = [
-    '## Neden kendi sitem\n\nMetin **kalın** ve ~~eski~~ ve `kod`.',
-    '> [!NOT] dikkat\n> alıntı [bağlantı](/yazilar/x)\n\n- madde\n  1. iç\n- [x] bitti',
-    '```js\nconst a = 1;\n```\nsonra\n---\n| a | b |\n|---|:-:|\n| 1 | 2 |',
-    '![alt](https://ahmet.bio/a.jpg "x")\nhttps://youtu.be/abc dipnot[^1]\n\n[^1]: kaynak',
-    '',
-    '\n\n',
-    '**yarım',
-  ];
-  it('parçaların metni girdinin aynısıdır (satırlar kaymasın)', () => {
-    for (const s of samples) expect(highlight(s).map((t) => t.text).join('')).toBe(s);
-  });
-  it('başlık, kalın, kod ve bağlantıyı ayırır', () => {
-    expect(kinds('## Başlık')).toEqual(['heading+mark:## ', 'heading:Başlık']);
+describe('satır içi Markdown', () => {
+  const kinds = (src: string) => {
+    const out: Token[] = [];
+    inline(out, src, []);
+    expect(out.map((t) => t.text).join('')).toBe(src);
+    return out.map((t) => `${t.kinds.join('+') || '-'}:${t.text}`);
+  };
+  it('kalın, kod ve bağlantıyı ayırır; parçaların metni girdinin aynısıdır', () => {
     expect(kinds('a **b** c')).toEqual(['-:a ', 'mark:**', 'strong:b', 'mark:**', '-: c']);
     expect(kinds('[x](/y)')).toEqual(['mark:[', 'link:x', 'url:](/y)']);
-    expect(kinds('`k`')).toEqual(['mark:`', 'code:k', 'mark:`']);
-  });
-  it('kod bloğunun içini satır içi kurallarla işlemez', () => {
-    expect(kinds('```\n**a**\n```')).toEqual(['mark:```', '-:\n', 'codeblock:**a**', '-:\n', 'mark:```']);
-  });
-  it('liste ve alıntı işaretlerini ayırır', () => {
-    expect(kinds('- a')).toEqual(['list:-', '-: a']);
-    expect(kinds('> [!UYARI] b')).toEqual(['mark:> [!UYARI]', 'quote: b']);
+    expect(kinds('`k` ~~e~~')).toEqual(['mark:`', 'code:k', 'mark:`', '-: ', 'mark:~~', 'strike:e', 'mark:~~']);
+    expect(kinds('**yarım')).toEqual(['-:**yarım']);
   });
 });
 
@@ -319,14 +305,6 @@ describe('uzun cümleler', async () => {
     expect(item.slice(...(longSentences(item, 20)[0] as [number, number]))).toBe(long);
     const linked = Array.from({ length: 19 }, (_, i) => `k${i}`).join(' ') + ' [bağ](https://ornek.com/uzun/adres).';
     expect(longSentences(linked, 20)).toEqual([]);
-  });
-  it('vurgulu görünümde metin aynı kalır', () => {
-    const src = `Giriş. ${long}\n\n**kalın** ${long}`;
-    expect(highlight(src, { long: 20 }).map((t) => t.text).join('')).toBe(src);
-    // Uzun cümledeki kalın yazı hem kalın hem uzun olarak işaretlenir (zemin, yazı biçimine eklenir).
-    expect(highlight(src, { long: 20 }).some((t) => t.kinds.includes('long') && t.kinds.includes('strong'))).toBe(true);
-    expect(highlight(src, { long: 20 }).find((t) => t.text === 'Giriş. ')?.kinds ?? []).not.toContain('long');
-    expect(highlight(src, { long: 20 }).filter((t) => t.kinds.includes('long')).map((t) => t.text).join('')).toContain('kelime21.');
   });
 });
 

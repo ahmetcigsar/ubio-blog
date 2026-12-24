@@ -4,8 +4,9 @@ import type { APIRoute } from 'astro';
 import { allLanguages } from '../../../lib/i18n';
 import { handler, idParam, jsonError, readJson } from '../../../lib/server/http';
 import { PAGE_KINDS, PAGE_LAYOUTS } from '../../../db/schema';
-import { addToMenu, deletePage, dropPageAutosave, duplicatePage, getPageRevision, listPageRevisions, markPageTranslationFresh, pageSnapshot, removeFromMenu, restorePage, savePage, savePageAutosave, setPagePreview, snapshotPage, trashPage, type PageInput, type PageTextInput } from '../../../lib/server/page-admin';
+import { addToMenu, deletePage, dropPageAutosave, duplicatePage, getPageRevision, labelPageRevision, listPageRevisions, markPageTranslationFresh, namePageVersion, pageSnapshot, removeFromMenu, restorePage, savePage, savePageAutosave, setPagePreview, snapshotPage, trashPage, type PageInput, type PageTextInput } from '../../../lib/server/page-admin';
 import { pageById } from '../../../lib/server/pages';
+import { versionText } from '../../../lib/server/admin';
 
 const missing = () => jsonError(pt('Page not found.'), 404);
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
@@ -38,7 +39,7 @@ export const GET: APIRoute = handler('page', ({ url }) => {
   const revision = idParam(url, 'revision');
   if (revision) {
     const r = getPageRevision(revision);
-    return r ? Response.json({ id: r.id, locale: r.locale, title: r.title, body: r.body, meta: r.meta ?? null, published: r.published, createdAt: r.createdAt.toISOString() }) : jsonError(pt('Version not found.'), 404);
+    return r ? Response.json({ id: r.id, locale: r.locale, title: r.title, body: r.body, meta: r.meta ?? null, published: r.published, label: r.label, createdAt: r.createdAt.toISOString() }) : jsonError(pt('Version not found.'), 404);
   }
   const id = idParam(url);
   return id && pageById(id) ? Response.json({ items: listPageRevisions(id) }) : missing();
@@ -51,12 +52,13 @@ export const POST: APIRoute = handler('page', async ({ request, url, locals }) =
   return Response.json({ ...pageSnapshot(id), warnings });
 }, () => pt('The page could not be saved. Try again shortly.'));
 
-/** Kayıt dışı işlemler: preview (gizli bağlantı), menu, duplicate, trash, restore, autosave, drop-autosave, snapshot, translation-fresh. */
+/** Kayıt dışı işlemler: preview (gizli bağlantı), menu, duplicate, trash, restore, autosave, drop-autosave, snapshot,
+ *  name-version (düzenleyicideki metni adıyla saklar), label-revision (sürümün adı), translation-fresh. */
 export const PATCH: APIRoute = handler('page', async ({ request, url, locals }) => {
   const id = idParam(url);
   const page = pageById(id);
   if (!id || !page) return missing();
-  const b = await readJson<{ action?: unknown; on?: unknown; locale?: unknown; data?: unknown }>(request);
+  const b = await readJson<{ action?: unknown; on?: unknown; locale?: unknown; data?: unknown; name?: unknown; text?: unknown; revision?: unknown }>(request);
   const ctx = { ip: locals.ip, userAgent: request.headers.get('user-agent') };
   const locale = allLanguages().find((l) => l.code === b?.locale)?.code;
   switch (b?.action) {
@@ -71,6 +73,8 @@ export const PATCH: APIRoute = handler('page', async ({ request, url, locals }) 
     case 'autosave': return Response.json({ at: savePageAutosave(id, b.data) });
     case 'drop-autosave': return (dropPageAutosave(id), Response.json({ ok: true }));
     case 'snapshot': if (locale) return (snapshotPage(id, locale), Response.json({ ok: true })); break;
+    case 'name-version': if (locale) return (namePageVersion(id, locale, str(b.name) ?? '', versionText(b.text)), Response.json({ ok: true })); break;
+    case 'label-revision': return Response.json({ label: labelPageRevision(Number(b.revision) || 0, str(b.name) ?? '') });
     case 'translation-fresh': if (locale) return (markPageTranslationFresh(id, locale), Response.json({ stale: pageSnapshot(id)?.stale ?? [] })); break;
   }
   return jsonError(pt('Invalid request.'));

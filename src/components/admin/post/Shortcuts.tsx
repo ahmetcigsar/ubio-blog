@@ -16,6 +16,7 @@ export const shortcuts = (): { group: string; items: [string, string[]][] }[] =>
       [pt('Block menu'), ['/']],
       [pt('Internal link'), ['[', '[']],
       [pt('Focus mode'), [mod, '⇧', 'F']],
+      [pt('Plain Markdown'), [mod, alt, 'M']],
       [pt('This list'), [mod, '/']],
     ],
   },
@@ -30,6 +31,14 @@ export const shortcuts = (): { group: string; items: [string, string[]][] }[] =>
       [pt('Numbered list'), [mod, '⇧', '7']],
       [pt('Bulleted list'), [mod, '⇧', '8']],
       [pt('Quote'), [mod, '⇧', '9']],
+    ],
+  },
+  {
+    group: pt('Blocks'),
+    items: [
+      [pt('Move up'), [alt, '⇧', '↑']],
+      [pt('Move down'), [alt, '⇧', '↓']],
+      [pt('Duplicate'), [mod, '⇧', 'D']],
     ],
   },
   {
@@ -50,9 +59,9 @@ export function Shortcuts({ open, onOpenChange }: { open: boolean; onOpenChange:
           <DialogTitle>{pt('Keyboard shortcuts')}</DialogTitle>
           <DialogDescription>{pt('Works while you are in the text area. Pasting an address over selected text turns it into a link.')}</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-6 sm:grid-cols-3">
+        <div className="gap-6 sm:columns-2">
           {shortcuts().map((g) => (
-            <section key={g.group}>
+            <section key={g.group} className="mb-6 break-inside-avoid">
               <h3 className="mb-2 text-xs font-medium text-muted-foreground">{g.group}</h3>
               <ul className="grid gap-1.5 text-sm">
                 {g.items.map(([label, keys]) => (

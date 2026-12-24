@@ -16,6 +16,7 @@ Version `2.1.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 **Writing**
 
 - Markdown posts with table of contents, syntax highlighting, footnotes, image zoom, tags and series
+- An editor that shows the text as it will look, with blocks to drag, tables, task lists, a writing check, versions and notes from people you share a draft with
 - Drafts, scheduled posts, revision history and secret preview links for drafts
 - Import from WordPress, Ghost, Hugo, Jekyll or a folder of Markdown files, with redirects from the old addresses
 - Optional sharing of new posts on Bluesky and Mastodon

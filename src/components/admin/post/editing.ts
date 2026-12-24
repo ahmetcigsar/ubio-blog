@@ -1,7 +1,7 @@
 import { countWords } from '../../../lib/words';
 /**
- * Markdown alanının yazma yardımcıları: akıllı listeler, girinti, yapıştırma dönüşümleri ve imleç konumu.
- * Saf işlevler (metin + seçim → değişiklik) test edilebilsin diye textarea'dan ayrıdır.
+ * Markdown alanının yazma yardımcıları: akıllı listeler, girinti, yapıştırma dönüşümleri, görseller.
+ * Saf işlevler (metin + seçim → değişiklik) test edilebilsin diye yazı alanından ayrıdır.
  */
 
 /** Metnin [start, end) aralığı `text` ile değişir; ardından imleç `cursor`a gelir. */
@@ -23,13 +23,15 @@ export function smartEnter(value: string, s: number, e: number): Edit | null {
   const line = value.slice(start, end);
   const list = line.match(LIST);
   if (list) {
-    const marker = list[0];
+    // Görev listesinde yeni madde de boş bir kutuyla başlar.
+    const task = /^\[[ xX]\]\s/.exec(line.slice(list[0].length))?.[0] ?? '';
+    const marker = list[0] + task;
     if (s - start < marker.length) return null;
     // İşaretten sonrası boşsa: madde silinir, liste biter.
     if (!line.slice(marker.length).trim()) return { start, end, text: '', cursor: start };
     const [, indent, bullet, num, sep] = list;
     const next = num ? `${Number(num) + 1}${sep}` : bullet;
-    const text = `\n${indent}${next} `;
+    const text = `\n${indent}${next} ${task ? '[ ] ' : ''}`;
     return { start: s, end: s, text, cursor: s + text.length };
   }
   const quote = line.match(QUOTE);
@@ -109,7 +111,7 @@ export function stats(value: string) {
     paragraphs: text ? text.split(/\n\s*\n/).filter((p) => p.trim() && !/^\s*(#|```|~~~|\||---)/.test(p)).length : 0,
     headings: outline(value).length,
     images: (value.match(/!\[[^\]]*\]\([^)]+\)/g) ?? []).length,
-    links: (value.match(/(?<!!)\[[^\]]+\]\([^)]+\)/g) ?? []).length,
+    links: (value.match(/(?<!!)\[[^\]]+\]?\]\([^)]+\)/g) ?? []).length,
   };
 }
 
@@ -241,36 +243,6 @@ export function htmlToMarkdown(html: string): string {
   return blocks(doc.body).replace(/ /g, ' ').trim();
 }
 
-// --- İmleç konumu ---
-const MIRROR = ['boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'fontFamily', 'fontSize', 'fontWeight', 'fontStretch', 'lineHeight', 'letterSpacing', 'wordSpacing', 'textIndent', 'textTransform', 'tabSize', 'direction'] as const;
-
-/** Textarea'da bir karakterin sayfadaki konumu (açılır menüyü imlecin altına koymak ve kaydırmak için). */
-export function caretRect(el: HTMLTextAreaElement, pos: number): { top: number; left: number; height: number } {
-  const style = getComputedStyle(el);
-  const div = document.createElement('div');
-  for (const p of MIRROR) div.style[p] = style[p];
-  Object.assign(div.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', top: '0', left: '-9999px' });
-  div.textContent = el.value.slice(0, pos);
-  const span = document.createElement('span');
-  span.textContent = el.value.slice(pos, pos + 1) || '.';
-  div.append(span);
-  document.body.append(div);
-  const box = el.getBoundingClientRect();
-  const lh = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5;
-  const r = { top: box.top + window.scrollY + span.offsetTop - el.scrollTop, left: box.left + window.scrollX + span.offsetLeft - el.scrollLeft, height: lh };
-  div.remove();
-  return r;
-}
-
-/** İmleç ekranın dışındaysa (ya da `center` ile her zaman) görünür yere kaydırır. */
-export function revealCaret(el: HTMLTextAreaElement, pos: number, center = false) {
-  const r = caretRect(el, pos);
-  const top = r.top - window.scrollY;
-  const margin = 120;
-  if (center) window.scrollTo({ top: r.top - window.innerHeight / 2 });
-  else if (top < margin || top > window.innerHeight - margin) window.scrollTo({ top: r.top - window.innerHeight / 3, behavior: 'smooth' });
-}
-
 // --- Markdown dosyası içe aktarma ---
 /** Baştaki YAML önbilgisini (--- … ---) basitçe okur: title, description/excerpt, tags, date, slug, series.
  *  Tam bir YAML ayrıştırıcısı değildir; tek satırlık değerler ve [a, b] ya da "- a" biçimli listeler. */
@@ -373,6 +345,16 @@ export function imageAt(value: string, pos: number): { start: number; end: numbe
   return null;
 }
 
-/** Görselin Markdown'ı; alt metinde köşeli parantez, altyazıda çift tırnak kullanılamaz. */
-export const imageMarkdown = (alt: string, url: string, caption: string) =>
-  `![${alt.replace(/[[\]\n]/g, '').trim()}](${url}${caption.trim() ? ` "${caption.replace(/"/g, "'").replace(/\n/g, ' ').trim()}"` : ''})`;
+/** Görselin genişliği adresin sonuna yazılır (…/foto.jpg#w=50): sitede metnin yarısı kadar olur, başka yerlerde görseli bozmaz. */
+export const IMAGE_WIDTHS = [33, 50, 75] as const;
+export function imageWidth(url: string): { url: string; width: number | null } {
+  const m = /^(.*)#w=(\d{2})$/.exec(url);
+  return m && (IMAGE_WIDTHS as readonly number[]).includes(Number(m[2])) ? { url: m[1]!, width: Number(m[2]) } : { url, width: null };
+}
+export const withImageWidth = (url: string, width: number | null) => `${imageWidth(url).url}${width ? `#w=${width}` : ''}`;
+
+/** Görselin Markdown'ı; alt metinde köşeli parantez, altyazıda çift tırnak kullanılamaz. `typing`: yazılırken sondaki boşluk kalır. */
+export const imageMarkdown = (alt: string, url: string, caption: string, typing = false) => {
+  const [a, c] = [alt.replace(/[[\]\n]/g, ''), caption.replace(/"/g, "'").replace(/\n/g, ' ')];
+  return `![${typing ? a : a.trim()}](${url}${c.trim() ? ` "${typing ? c : c.trim()}"` : ''})`;
+};

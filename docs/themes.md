@@ -163,7 +163,7 @@ These classes stay in place in minor releases. Other class names belong to the s
 | Frame | `.wrap`, `.site-head`, `.head-bar`, `.brand`, `.nav-list`, `.nav-dot` and `.nav-mark` (the colour or icon of a menu item), `.head-search`, `.sheet` (phone menu), `.announce`, `.site-foot`, `.foot-top`, `.foot-bar` |
 | Tiles and headings | `.tile`, `.art-full` (a tile covered by an image), `.tile-h`, `.sec-h`, `.page-head`, `.back-link` |
 | Home page | `.home`, `.home-block`, `.home-section`, `.post-cards`, `.post-card` |
-| Content | `.lead`, `.rows`, `.prose`, `.post-head`, `.post-body`, `.tags`, `.social-list` |
+| Content | `.lead`, `.rows`, `.prose` (with `.callout`, `details`, `.task` and `.task-box`, `.post-button`), `.post-head`, `.post-body`, `.tags`, `.social-list` |
 | Reviews | `.rating` (the stars and the number; `--star` sets the colour of the icons, otherwise `--c`; `.is-star`, `.is-heart`, `.is-dot`, `.is-square`, `.is-bar`, `.is-emoji`, `.is-none` by icon; `data-tone="low"`, `"mid"` or `"high"` when ratings are coloured by score, using `--score-low`, `--score-mid` and `--score-high`), `.review-box` (the box in a review post; `.is-compact`, `.is-side`), `.rv-badge` (verdict badge), `.rb-facts` (details), `.rb-chart` with `.is-bars`, `.is-radar`, `.is-rings` or `.is-segments`, `.rb-history`, `.rb-where`, `.review-cards` (`.is-grid`, `.is-list`, `.is-tight`; `--rc-ratio` is the image ratio), `.review-card`, `.rs-trend` (average by year) |
 | Controls | `.btn`, `.field` (the label and its input), `.filters`, `.pager`, `.search-field`, `.notice`, `.empty-state` |
 

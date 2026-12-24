@@ -85,6 +85,18 @@
   "writtenBy": "Yazan",
   "findMe": "Beni burada bulabilirsin",
   "draftPreview": "Taslak önizlemesi. Bu sayfayı yalnızca siz görüyorsunuz.",
+  "draftNotes": {
+    "intro": "Taslak önizlemesi. Not bırakmak için bir bölümü seçin ya da metnin sonundaki alana yazın.",
+    "title": "Bu taslakla ilgili notlar",
+    "lead": "Notları yazar ve bu bağlantıyı bilen herkes okuyabilir.",
+    "add": "Not ekle",
+    "quote": "Şu bölüm için",
+    "general": "Alıntıyı kaldır",
+    "note": "Notunuz",
+    "send": "Notu bırak",
+    "sent": "Notunuz eklendi.",
+    "close": "Kapat"
+  },
   "yearInReview": "Yıl özeti",
   "postsUnit": "yazı",
   "postOne": "yazı",
@@ -261,7 +273,10 @@
   "callouts": {
     "note": "Not",
     "tip": "İpucu",
-    "warning": "Uyarı"
+    "warning": "Uyarı",
+    "details": "Ayrıntı",
+    "done": "Yapıldı",
+    "todo": "Yapılacak"
   },
   "embed": {
     "play": "Oynat",

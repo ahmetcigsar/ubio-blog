@@ -45,7 +45,7 @@ export function ScoreBadge({ score, onClick }: { score: number; onClick?: () => 
 const KEYWORD_HINT: Record<string, string> = { tr: 'ör. sinema salonu', en: 'e.g. movie theater' };
 
 /** Rank Math benzeri SEO analizi: odak kelime, puan ve denetim grupları. */
-export function SeoPanel({ report, keyword, onKeyword, suggestions, locale, page = false }: { /** Sayfa düzenleyicisinde: metinler yazıdan değil sayfadan söz eder. */ page?: boolean; report: SeoReport; keyword: string; onKeyword: (v: string) => void; suggestions: string[]; locale: string }) {
+export function SeoPanel({ report, keyword, onKeyword, suggestions, locale, page = false, onShow }: { /** Bulgunun metindeki yerine gider; verilen işlev, bulgu için yer yoksa null döndürür. */ onShow?: (check: string) => (() => void) | null; /** Sayfa düzenleyicisinde: metinler yazıdan değil sayfadan söz eder. */ page?: boolean; report: SeoReport; keyword: string; onKeyword: (v: string) => void; suggestions: string[]; locale: string }) {
   const [open, setOpen] = useState<Record<string, boolean>>({ basic: true });
   const tone = scoreTone(report.score);
   // Ağırlığı olmayan (bilgi amaçlı) denetimler öneri sayılmaz: ör. isteğe bağlı odak kelime.
@@ -103,12 +103,14 @@ export function SeoPanel({ report, keyword, onKeyword, suggestions, locale, page
                 <ul className="grid gap-2 border-t px-3 py-2.5">
                   {g.checks.map((c) => {
                     const Icon = ICON[c.status];
+                    const show = c.status === 'good' ? null : onShow?.(c.id);
                     return (
                       <li key={c.id} className="flex gap-2 text-ui leading-snug">
                         <Icon className="mt-px size-4 shrink-0" style={{ color: TONE_VAR[c.status] }} aria-label={c.status === 'good' ? pt('OK') : c.status === 'ok' ? pt('Could be improved') : pt('Missing')} />
                         <span className="grid gap-0.5">
                           <span>{c.label}</span>
                           {c.hint && <span className="text-xs text-muted-foreground">{c.hint}</span>}
+                          {show && <button type="button" onClick={show} className="dokun justify-self-start text-xs font-medium text-primary underline-offset-4 hover:underline">{pt('Show in the text')}</button>}
                         </span>
                       </li>
                     );

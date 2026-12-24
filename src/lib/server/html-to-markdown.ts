@@ -82,6 +82,7 @@ function inline(nodes: (Node | string)[]): string {
       case 'del': case 's': case 'strike': return wrap(inner(), '~~');
       case 'code': { const t = plain(n); return t.includes('`') ? `\`\` ${t} \`\`` : t ? `\`${t}\`` : ''; }
       case 'img': return image(n);
+      case 'input': return n.attrs.type === 'checkbox' ? ('checked' in n.attrs ? '[x]' : '[ ]') : '';
       case 'a': {
         const href = n.attrs.href ?? '';
         const t = inner();
@@ -160,7 +161,11 @@ function blocks(nodes: (Node | string)[], tight = false): string {
     else if (n.tag === 'table') t = table(n);
     else if (n.tag === 'iframe' || n.tag === 'video' || n.tag === 'audio') { const src = n.attrs.src || find(n, 'source')?.attrs.src || ''; t = src && embedUrl(src); }
     else if (n.tag === 'figure' && find(n, 'img') && !find(n, 'figure')) { const cap = find(n, 'figcaption'); t = image(find(n, 'img')!, cap ? plain(cap) : ''); }
-    else t = blocks(n.children);
+    else if (n.tag === 'details') {
+      const s = n.children.find((c): c is Node => typeof c !== 'string' && c.tag === 'summary');
+      const inner = blocks(n.children.filter((c) => c !== s));
+      t = [`[!DETAILS] ${s ? tidy(inline(s.children)).replace(/\s*\n\s*/g, ' ') : ''}`.trim(), inner].filter(Boolean).join('\n').split('\n').map((l) => (l ? `> ${l}` : '>')).join('\n');
+    } else t = blocks(n.children);
     if (t && t !== '>') out.push(t);
   }
   flush();

@@ -205,15 +205,17 @@ export function Settings(props: {
   seriesPool: Record<Locale, string[]>;
   /** Anahat ve yazı bilgileri (düzenleyicideki metinden). */
   outline?: React.ReactNode;
+  /** SEO bulgusunun metindeki yerine gider (bkz. SeoPanel). */
+  onShowCheck?: (check: string) => (() => void) | null;
   /** Yapay zekâ önerileri (özet, arama alanları, odak kelime, etiketler); anahtar yoksa yok. */
   onSuggest?: () => void;
   /** Gizli önizleme bağlantısı; yazı henüz kaydedilmediyse yoktur. */
-  preview?: { token: string | null; slugs: Record<Locale, string>; live: boolean; onToggle: (on: boolean) => void };
+  preview?: { origin: string; token: string | null; slugs: Record<Locale, string>; live: boolean; onToggle: (on: boolean) => void };
   onDuplicate?: () => void;
   /** Duyuru e-postası: önizleme adresi ve deneme gönderimi (yazı kaydedildiyse). */
   announcement?: { previewUrl: (l: Locale) => string; onTest: (l: Locale) => void };
   onLocale: (l: Locale) => void;
-  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; categoryId?: number | null; announce?: boolean; syndicate?: boolean; seoNoindex?: boolean; cover?: Cover | null; socialImage?: Cover | null }) => void;
+  onPost: (patch: { status?: 'draft' | 'published'; publishedAt?: string; commentsOpen?: boolean; featured?: boolean; categoryId?: number | null; wordGoal?: number | null; announce?: boolean; syndicate?: boolean; seoNoindex?: boolean; cover?: Cover | null; socialImage?: Cover | null }) => void;
   onDraft: (l: Locale, patch: Partial<Draft>) => void;
   onCoverFile: (f: File) => void;
   onCoverLibrary: () => void;
@@ -222,6 +224,8 @@ export function Settings(props: {
   onSocialLibrary: () => void;
   onDelete?: () => void;
   onRevisions?: () => void;
+  /** Önizleme bağlantısından bırakılan notlar (bkz. DraftNotes). */
+  notes?: React.ReactNode;
   /** SEO analizi ve paylaşım kartı önizlemesi. */
   seo: { report: SeoReport; siteName: string; host: string; cardUrl: string | null; stale: boolean; titleTemplate: string; separator: string; linkPool: LinkTarget[]; postId: number | null; queries: SearchQuery[]; rank: KeywordRank | null; indexed: IndexState | null; changes: SeoChange[] };
 }) {
@@ -233,7 +237,7 @@ export function Settings(props: {
   // Bu dilde kaydedilmiş metin yoksa önizleme bağlantısı ilk kaydedilmiş dildeki adrese gider.
   const previewLocale = preview ? [locale, ...languages.map((l) => l.code)].find((l) => preview.slugs[l]) : undefined;
   const previewSlug = preview && previewLocale ? preview.slugs[previewLocale]! : '';
-  const previewUrl = preview?.token && previewLocale ? `${location.origin}${paths[previewLocale]}/${previewSlug}?onizleme=${preview.token}` : '';
+  const previewUrl = preview?.token && previewLocale ? `${preview.origin}${paths[previewLocale]}/${previewSlug}?onizleme=${preview.token}` : '';
   const copyPreview = async () => {
     try {
       await navigator.clipboard.writeText(previewUrl);
@@ -341,6 +345,7 @@ export function Settings(props: {
           )}
         </Section>
       )}
+      {props.notes && <Section title={pt('Notes on the draft')}>{props.notes}</Section>}
       {props.onRevisions && (
         <button type="button" onClick={props.onRevisions} className="flex h-9 items-center justify-center gap-2 rounded-lg border text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
           <History className="size-4" /> {pt('Version history')}
@@ -412,7 +417,7 @@ export function Settings(props: {
   const seoTab = (
     <>
       <Section title={pt('SEO analysis')} aside={<span className="text-xs text-muted-foreground uppercase">{locale}</span>}>
-        <SeoPanel report={props.seo.report} keyword={d.focusKeyword} onKeyword={(v) => onDraft(locale, { focusKeyword: v })} suggestions={tags} locale={locale} />
+        <SeoPanel report={props.seo.report} keyword={d.focusKeyword} onKeyword={(v) => onDraft(locale, { focusKeyword: v })} suggestions={tags} locale={locale} onShow={props.onShowCheck} />
         <IndexLine state={props.seo.indexed} />
         <KeywordRankChart rank={props.seo.rank} marks={props.seo.changes.map((c) => c.day)} />
         <ChangeImpact changes={props.seo.changes} />

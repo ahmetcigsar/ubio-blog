@@ -3,7 +3,7 @@
 // alanla formla birlikte gönderilir; değişince formun "kaydedilmemiş değişiklik" uyarısı için `input` olayı atılır.
 import { useEffect, useRef, useState } from 'react';
 import type { Locale } from '@/lib/locale';
-import { MarkdownPane, type Draft } from './post/MarkdownPane';
+import { MarkdownPane, type Draft, type PaneArea } from './post/MarkdownPane';
 import { ImageDialog, type Uploaded } from './post/ImageDialog';
 import { LibraryDialog, libraryMarkdown } from './post/LibraryDialog';
 
@@ -30,7 +30,7 @@ export default function MarkdownField({
   /** Metin değişince (React içinde kullanılırken); `name` boşsa formda ayrıca alan oluşmaz. */
   onChange?: (body: string) => void;
   /** Metin alanı: imlecin yerine blok yazan düğmeler için. */
-  onArea?: (el: HTMLTextAreaElement | null) => void;
+  onArea?: (el: PaneArea | null) => void;
   /** Kabın kimliği (sayfadaki önizleme düğmesi kabı gizleyip gösterir). */
   id?: string;
 }) {
@@ -64,7 +64,7 @@ export default function MarkdownField({
   };
 
   return (
-    <div id={id} className="rounded-lg border bg-background px-3 pt-2 pb-3 [&_textarea]:min-h-[var(--mf-min)]" style={{ '--mf-min': minHeight } as React.CSSProperties}>
+    <div id={id} className="rounded-lg border bg-background px-3 pt-2 pb-3 [&_.yazi-alani]:[--yazi-en-az:var(--mf-min)]" style={{ '--mf-min': minHeight } as React.CSSProperties}>
       <input ref={hidden} type="hidden" name={name || undefined} value={body} />
       <MarkdownPane
         noTitle

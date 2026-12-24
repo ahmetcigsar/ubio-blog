@@ -6,7 +6,7 @@ import { plainExcerpt, renderMarkdown } from './markdown';
 import { imageUrl } from './images';
 import { getPostCategory, postCategoryBySlug, postCategoryFeedPath, postCategoryIntro, postCategoryPath, postCategoryTitle } from './post-categories';
 import { env } from './env';
-import { letterForWeb, listArchive } from './newsletter';
+import { listArchive } from './newsletter';
 import { listReviews, reviewCategoryBySlugs, reviewCategoryFeedPath, reviewCategoryIntro, reviewCategoryPath, reviewCategoryTitle, reviewsFeedPath, reviewsOn, reviewView } from './reviews';
 import type { PostRow } from './content';
 
@@ -109,7 +109,7 @@ export function newsletterRssResponse(locale: Locale) {
   const link = env.siteUrl + path(locale, 'newsletter');
   const items = rows.map((r) => {
     const url = `${link}/${r.id}`;
-    const body = letterForWeb(r.body);
+    const body = r.body;
     return (
       `<item><title>${esc(r.subject)}</title><link>${url}</link><guid isPermaLink="true">${url}</guid><pubDate>${r.sentAt.toUTCString()}</pubDate><dc:creator>${esc(id.name)}</dc:creator>` +
       `<description>${esc(plainExcerpt(body, 300))}</description>${reading.rssFull ? `<content:encoded>${cdata(absolutize(renderMarkdown(body, { plain: true, locale })))}</content:encoded>` : ''}</item>`

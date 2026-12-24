@@ -13,6 +13,7 @@ import { Segmented } from '@/components/admin/ui/segmented';
 import { api } from '../api';
 import { LocaleTabs, type AdminLanguage } from '../LocaleTabs';
 import MarkdownField from '../MarkdownField';
+import type { PaneArea } from '../post/MarkdownPane';
 import { insertBlock } from '../post/markdown';
 
 type Text = { subject?: string; preheader?: string; body?: string };
@@ -49,8 +50,8 @@ export default function LetterEditor({ saved, initial, languages, counts, ready,
   const [checking, setChecking] = useState(false);
   const [asking, setAsking] = useState(false);
   const [picking, setPicking] = useState(false);
-  const area = useRef<HTMLTextAreaElement | null>(null);
-  const onArea = useCallback((el: HTMLTextAreaElement | null) => void (area.current = el), []);
+  const area = useRef<PaneArea | null>(null);
+  const onArea = useCallback((el: PaneArea | null) => void (area.current = el), []);
   const text = texts[lang] ?? {};
   const edit = (patch: Text) => setTexts((all) => ({ ...all, [lang]: { ...all[lang], ...patch } }));
   const { [main]: own, ...rest } = texts;
@@ -85,8 +86,9 @@ export default function LetterEditor({ saved, initial, languages, counts, ready,
     const el = area.current;
     if (!el) return;
     const end = el.value.indexOf('\n', el.selectionEnd);
-    el.setSelectionRange(end < 0 ? el.value.length : end, end < 0 ? el.value.length : end);
+    el.setSelectionRange(end < 0 ? el.value.length : end);
     insertBlock(el, md, select);
+    el.focus();
   };
   const addButton = () => {
     const label = pt('Button text');
@@ -118,7 +120,6 @@ export default function LetterEditor({ saved, initial, languages, counts, ready,
           <p className="text-xs text-muted-foreground">{pt('Shown next to the subject in the inbox. If empty, the first words of the text are used.')}</p>
         </div>
         <div className="field">
-          <span className="text-sm font-medium">{pt('Text (Markdown)')}</span>
           <MarkdownField key={lang} name="" label={pt('Text (Markdown)')} value={text.body ?? ''} locale={lang} minHeight="18rem" onArea={onArea} onChange={(b) => edit({ body: b })} />
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn ghost small" onClick={() => setPicking(true)}><Newspaper className="size-4" />{pt('Post card')}</button>

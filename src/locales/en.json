@@ -85,6 +85,18 @@
   "writtenBy": "Written by",
   "findMe": "Find me here",
   "draftPreview": "Draft preview. Only you can see this page.",
+  "draftNotes": {
+    "intro": "Draft preview. Select a passage to leave a note on it, or write one at the end of the text.",
+    "title": "Notes on this draft",
+    "lead": "The author and everyone with this link can read the notes.",
+    "add": "Add a note",
+    "quote": "On this passage",
+    "general": "Remove the quote",
+    "note": "Your note",
+    "send": "Leave the note",
+    "sent": "Your note was added.",
+    "close": "Close"
+  },
   "yearInReview": "Year in review",
   "postsUnit": "posts",
   "postOne": "post",
@@ -261,7 +273,10 @@
   "callouts": {
     "note": "Note",
     "tip": "Tip",
-    "warning": "Warning"
+    "warning": "Warning",
+    "details": "Details",
+    "done": "Done",
+    "todo": "To do"
   },
   "embed": {
     "play": "Play",

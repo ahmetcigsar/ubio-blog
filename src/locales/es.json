@@ -85,6 +85,18 @@
   "writtenBy": "Escrito por",
   "findMe": "Encuéntrame aquí",
   "draftPreview": "Vista previa del borrador. Solo tú puedes ver esta página.",
+  "draftNotes": {
+    "intro": "Vista previa del borrador. Selecciona un pasaje para dejar una nota o escríbela al final del texto.",
+    "title": "Notas sobre este borrador",
+    "lead": "El autor y cualquiera que tenga este enlace pueden leer las notas.",
+    "add": "Añadir una nota",
+    "quote": "Sobre este pasaje",
+    "general": "Quitar la cita",
+    "note": "Tu nota",
+    "send": "Dejar la nota",
+    "sent": "Tu nota se ha añadido.",
+    "close": "Cerrar"
+  },
   "yearInReview": "Resumen del año",
   "postsUnit": "artículos",
   "postOne": "artículo",
@@ -261,7 +273,10 @@
   "callouts": {
     "note": "Nota",
     "tip": "Consejo",
-    "warning": "Atención"
+    "warning": "Atención",
+    "details": "Detalles",
+    "done": "Hecho",
+    "todo": "Pendiente"
   },
   "embed": {
     "play": "Reproducir",

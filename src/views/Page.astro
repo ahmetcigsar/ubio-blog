@@ -5,6 +5,7 @@
 import Base from '../layouts/Base.astro';
 import Back from '../components/Back.astro';
 import Band from '../components/Band.astro';
+import DraftNotes from '../components/DraftNotes.astro';
 import Picture from '../components/Picture.astro';
 import Prose from '../components/Prose.astro';
 import Rows from '../components/Rows.astro';
@@ -17,7 +18,7 @@ import { pageChildren, pageListed, pageLive, pageParent, pagePath, pageText, sor
 import { sitePageLd } from '../lib/server/seo';
 
 type Props = PageRequest;
-const { view, locked, error } = Astro.props;
+const { view, locked, error, note } = Astro.props;
 const { page, text, body, cover, translated, live } = view;
 const locale = Astro.locals.locale;
 const d = t(locale);
@@ -47,7 +48,7 @@ const closed = !live || Boolean(page.passwordHash);
   jsonLd={closed ? undefined : sitePageLd(locale, { kind: page.kind, title, path: self, description, publishedAt: page.publishedAt, updatedAt: updated, cover, trail: up ? [up] : [], faq: page.kind === 'faq' ? faqItems(body).map((x) => ({ ...x, answer: plainExcerpt(x.answer, 2000) })) : [], items: children })}
 >
   <div class:list={['wrap c-about', { narrow: page.layout === 'narrow' && !toc.length, slim: locked }]}>
-    {!live && <p class="notice page-draft">{d.draftPreview}</p>}
+    {!live && <p class="notice page-draft">{note && !locked ? d.draftNotes.intro : d.draftPreview}</p>}
     {up && <div class="page-up"><Back href={up.path} label={up.name} /></div>}
     <Band title={title} intro={(!locked && text.excerpt) || undefined} meta={!locked && page.showDate ? `${d.updatedOn}: ${formatDate(updated, locale)}` : undefined} />
     {locked ? (
@@ -73,6 +74,7 @@ const closed = !live || Boolean(page.passwordHash);
               {body.trim() ? <Prose html={html} lang={fallback ? text.locale : undefined} /> : <p class="muted">{d.pageEmpty}</p>}
             </div>
           )}
+          {note && <DraftNotes self={self} target={{ pageId: page.id }} textLocale={text.locale} {...note} />}
           {page.showChildren && children.length > 0 && (
             <nav class="tile page-children" aria-labelledby="h-sub">
               <h2 id="h-sub" class="tile-h">{d.subpages}</h2>

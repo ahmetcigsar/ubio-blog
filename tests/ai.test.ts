@@ -108,6 +108,33 @@ describe('Gemini', () => {
   });
 });
 
+describe('metin işlemleri', () => {
+  beforeEach(() => saveModule('ai', { enabled: true, settings: { provider: 'gemini', fallback: false } }));
+  const sent = () => JSON.stringify(JSON.parse(String((fetchMock.mock.calls[0]![1] as RequestInit).body)));
+  it('kendi yönergesi yalnızca o işlemde gönderilir; baştaki ve sondaki boşluk korunur', async () => {
+    fetchMock.mockResolvedValue(sse(geminiOk('{"text":"Yeni metin."}')));
+    expect(await ai.rewriteText('\n\nEski metin burada.\n', 'custom', 'tr', '', undefined, 'örnek ekle')).toBe('\n\nYeni metin.\n');
+    expect(sent()).toContain('örnek ekle');
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValue(sse(geminiOk('{"text":"Yeni metin."}')));
+    await ai.rewriteText('Eski metin burada.', 'formal', 'tr', '', undefined, 'örnek ekle');
+    expect(sent()).not.toContain('örnek ekle');
+    expect(sent()).toContain('[!DETAILS]');
+  });
+  it('yazının devamında metnin sonu gider, boş yanıt hatadır', async () => {
+    fetchMock.mockResolvedValue(sse(geminiOk('{"text":" Devamı. "}')));
+    expect(await ai.continueText({ title: 'T', before: `BAŞ${'x'.repeat(9000)}SON`, after: '' }, 'tr')).toBe('Devamı.');
+    expect(sent()).toContain('SON');
+    expect(sent()).not.toContain('BAŞ');
+    fetchMock.mockResolvedValue(sse(geminiOk('{"text":"  "}')));
+    await expect(ai.continueText({ title: '', before: 'bir iki', after: '' }, 'tr')).rejects.toThrow(ai.AiError);
+  });
+  it('başlık önerilerinden bugünkü başlık, yinelenen ve tırnaklar ayıklanır', async () => {
+    fetchMock.mockResolvedValue(sse(geminiOk(JSON.stringify({ titles: ['Merhaba', '“Yeni başlık”', 'yeni başlık', '', 'Öteki'] }))));
+    expect(await ai.suggestTitles(draft, 'tr')).toEqual(['Yeni başlık', 'Öteki']);
+  });
+});
+
 describe('yedeğe geçiş', () => {
   it('etkin sağlayıcı geçici hata verirse sıradakine geçer', async () => {
     saveModule('ai', { enabled: true, settings: { provider: 'openai', fallback: true } });

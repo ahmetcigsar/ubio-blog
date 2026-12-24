@@ -20,11 +20,13 @@ import { timeZone } from '../../../lib/time';
 import { EditorSettings, EditorSwitch } from '../EditorSettings';
 import { LocaleTabs, type AdminLanguage } from '../LocaleTabs';
 import { aiRequest } from '../post/ai';
-import { emptyAltImages, emptyHeadings, importMarkdown, replaceLinkTarget, revealCaret } from '../post/editing';
+import { emptyAltImages, emptyHeadings, importMarkdown, replaceLinkTarget } from '../post/editing';
 import { ImageDialog, type Uploaded } from '../post/ImageDialog';
 import { LibraryDialog, libraryMarkdown } from '../post/LibraryDialog';
-import { MarkdownPane, type Draft } from '../post/MarkdownPane';
+import { MarkdownPane, type Draft, type PaneArea } from '../post/MarkdownPane';
 import { Outline } from '../post/Outline';
+import { DraftNotes, NotesBadge, useDraftNotes } from '../post/DraftNotes';
+import { useTextJumps } from '../post/useTextJumps';
 import { Preview } from '../post/Preview';
 import { PublishCheck, type Check } from '../post/PublishCheck';
 import { Revisions, type Current } from '../post/Revisions';
@@ -135,7 +137,9 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
   const [translating, setTranslating] = useState<Locale | null>(null);
   const [confirmTranslate, setConfirmTranslate] = useState<{ from: Locale; to: Locale } | null>(null);
   const [suggest, setSuggest] = useState<{ open: boolean; loading: boolean; error: string; data: AiSuggestions | null; locale: Locale }>({ open: false, loading: false, error: '', data: null, locale: defaultLocale() });
-  const areas = useRef<Record<Locale, HTMLTextAreaElement | null>>({});
+  // Dil ve görünüm değişince yazı alanının geri alma geçmişi burada saklanır.
+  const [undoMemory] = useState(() => new Map<string, unknown>());
+  const areas = useRef<Record<Locale, PaneArea | null>>({});
   const previewBox = useRef<HTMLDivElement>(null);
 
   const key = useMemo(() => keyOf(state, codes), [state, codes]);
@@ -323,7 +327,7 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
       const el = areas.current[locale];
       const box = previewBox.current;
       if (!el || !box) return;
-      const r = el.getBoundingClientRect();
+      const r = el.dom.getBoundingClientRect();
       const span = r.height - window.innerHeight * 0.6;
       box.scrollTop = (span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0) * (box.scrollHeight - box.clientHeight);
     };
@@ -432,22 +436,26 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
       .catch((e: Error) => e.name !== 'AbortError' && setLinks({ loading: false, issues: [] }));
     return () => ctrl.abort();
   }, [checking, codes, id]);
-  const jumpTo = (l: Locale, offset: number, openImage = false) => {
+  const jumpTo = (l: Locale, offset: number, openImage = false, end = offset) => {
     // Dar ekranda ayarlar metnin üstünü örter ve kapanırken odağı geri alır: önce kapanması beklenir.
     const wait = settingsOpen ? 250 : 60;
     setSettingsOpen(false);
     setNarrowView('write');
     if (mode === 'translate') changeMode('write');
     setLocale(l);
-    setTimeout(() => {
+    const go = (tries: number) => {
       const el = areas.current[l];
-      if (!el) return;
+      // Yazı alanı dil değişince yeniden kurulur: hazır olana kadar kısa süre beklenir.
+      if (!el) return void (tries && setTimeout(() => go(tries - 1), 50));
       el.focus();
-      el.setSelectionRange(offset, offset);
-      revealCaret(el, offset, true);
-      if (openImage) el.dispatchEvent(new CustomEvent('gorsel-ayarlari', { detail: { offset } }));
-    }, wait);
+      el.setSelectionRange(offset, end);
+      el.reveal(offset, true);
+      if (openImage) el.openImage(offset + 2);
+    };
+    setTimeout(() => go(40), wait);
   };
+  const notes = useDraftNotes('page', id, Boolean(saved.previewToken));
+  const { onShowCheck, onMove, onRestorePart } = useTextJumps({ locale, body: cur.body, keyword: cur.focusKeyword, ownTitle: !cur.seoTitle.trim(), areas, jump: (from, to) => jumpTo(locale, from, false, to), setBody: (body) => setDraft(locale, { body }) });
   const fixLink = (from: string, to: string) => setState((s) => ({ ...s, drafts: Object.fromEntries(codes.map((l) => { const d = s.drafts[l] ?? EMPTY; return [l, { ...d, body: replaceLinkTarget(d.body, from, to, seo.origin) }]; })) }));
   const checks = useMemo<Check[]>(() => {
     if (!checking) return [];
@@ -509,7 +517,8 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
       <Button size="sm" variant="outline" onClick={() => attempt(async () => { const j = await patch({ action: 'translation-fresh', locale: l }); setSaved((s) => ({ ...s, stale: j.stale })); })} title={pt('The translation matches its source; remove the warning')}>{pt('Mark as up to date')}</Button>
     </div>
   );
-  const setArea = useMemo(() => Object.fromEntries(codes.map((l) => [l, (el: HTMLTextAreaElement | null) => void (areas.current[l] = el)])), [codes]);
+  const linkCheck = useMemo(() => ({ id: id ? -id : null, origin: seo.origin }), [id, seo.origin]);
+  const setArea = useMemo(() => Object.fromEntries(codes.map((l) => [l, (el: PaneArea | null) => void (areas.current[l] = el)])), [codes]);
   const importFile = (l: Locale) => async (file: File) => {
     try {
       const m = importMarkdown(await file.text());
@@ -525,7 +534,7 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
       key={l} locale={l} dir={dirOf(l)} draft={state.drafts[l] ?? EMPTY} onChange={(p) => setDraft(l, p)}
       onImage={(file, insert) => setUpload({ file, purpose: 'body', insert })}
       onLibrary={(insert) => setLibrary({ purpose: 'body', insert })}
-      onImportFile={importFile(l)} onTemplate={(insert) => setBlocks({ insert })} onArea={setArea[l]} linkPool={seo.linkPool} typewriter={false} ai={ai} {...extra}
+      onImportFile={importFile(l)} onTemplate={(insert) => setBlocks({ insert })} onArea={setArea[l]} linkPool={seo.linkPool} linkCheck={linkCheck} keep={undoMemory} notes={notes.notes} typewriter={false} ai={ai} {...extra}
     />
   );
   const preview = (scrolls: boolean) => <Preview title={cur.title} body={cur.body} lang={locale} dir={dirOf(locale)} cover={state.cover?.url ?? null} intro={cur.excerpt} scrolls={scrolls} scrollRef={scrolls ? previewBox : undefined} />;
@@ -540,6 +549,7 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
     return [l, { title: d.title, body: d.body, excerpt: d.excerpt, tags: '', series: '', seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword } satisfies Current];
   })) as Record<Locale, Current>, [codes, state.drafts]);
 
+  const openNotes = () => { setShowSettings(true); setTab('yayin'); setSettingsOpen(true); };
   return (
     <>
       <div className="sticky top-0 z-20 -mx-4 mb-6 flex h-14 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur-md sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10">
@@ -555,6 +565,7 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
           <span className="sr-only sm:not-sr-only sm:truncate">{saving && <Loader2 className="me-1 inline size-3 animate-spin" />}{indicator}</span>
         </span>
         <div className="ms-auto flex shrink-0 items-center gap-1.5">
+          <NotesBadge state={notes} onOpen={openNotes} className="hidden sm:flex" />
           {hasText(cur) && <span className="contents max-[359px]:hidden"><ScoreBadge score={report.score} onClick={() => { setShowSettings(true); setTab('seo'); setSettingsOpen(true); }} /></span>}
           <div className="me-1 hidden lg:block"><Segmented label={pt('View')} value={mode} onChange={changeMode} options={views(true)} /></div>
           <Button variant="ghost" size="icon-sm" className={cn('hidden lg:inline-flex', showSettings && 'bg-accent')} onClick={() => setShowSettings((v) => !v)} aria-pressed={showSettings} aria-label={pt('Settings panel')} title={pt('Settings panel')}><PanelRight /></Button>
@@ -619,6 +630,7 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
           <div className={cn('mb-4 flex items-center gap-2 sm:mb-5 sm:gap-3', mode === 'translate' && 'lg:hidden')}>
             {mode !== 'translate' && <div className="min-w-0 overflow-x-auto [scrollbar-width:none]"><LocaleTabs languages={languages} value={locale} onChange={setLocale} filled={filled} stale={stale} /></div>}
             {mode !== 'translate' && !trashed && !filled(locale) && <div className="max-lg:hidden">{translateButton(codes.find((l) => l !== locale && filled(l)) ?? defaultLocale(), locale)}</div>}
+            <NotesBadge state={notes} onOpen={openNotes} className="ms-auto flex sm:hidden [&+div]:ms-0" />
             <EditorSwitch preview={narrowView === 'preview'} onPreview={() => { setNarrowView((v) => (v === 'preview' ? 'write' : 'preview')); window.scrollTo({ top: 0 }); }} onSettings={() => setSettingsOpen(true)} disabled={trashed} />
           </div>
           {narrowView === 'preview' && <div className="lg:hidden">{preview(false)}</div>}
@@ -659,9 +671,11 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
               onUnpublish={published ? () => setAsk('unpublish') : undefined}
               locale={locale} languages={languages} onLocale={setLocale} draft={cur} onDraft={(p) => setDraft(locale, p)} base={baseOf(locale)} parents={parents} childPages={saved.children} hasPassword={saved.hasPassword}
               onCoverFile={(file) => setUpload({ file, purpose: 'cover' })} onCoverLibrary={() => setLibrary({ purpose: 'cover' })}
-              outline={cur.body.trim() ? <Outline body={cur.body} onJump={(offset) => jumpTo(locale, offset)} /> : undefined}
+              outline={cur.body.trim() ? <Outline body={cur.body} onJump={(offset) => jumpTo(locale, offset)} onMove={onMove} /> : undefined}
+              onShowCheck={onShowCheck}
               menu={{ on: saved.inMenu, disabled: !id, onToggle: toggleMenu }}
               preview={id && (!published || scheduled) ? { url: saved.previewToken && savedPath ? `${seo.origin}${savedPath}?onizleme=${saved.previewToken}` : '', onToggle: togglePreview } : undefined}
+              notes={notes.notes.length || saved.previewToken ? <DraftNotes state={notes} locale={locale} locales={codes.length} body={cur.body} onJump={(from, to) => jumpTo(locale, from, false, to)} onLocale={setLocale} /> : undefined}
               onRevisions={id ? () => setShowRevisions(true) : undefined} onDuplicate={id ? duplicate : undefined} onDelete={id ? () => setAsk('trash') : undefined}
               onSuggest={ai ? () => loadSuggestions(locale) : undefined}
               seo={{ report, siteName: seo.names[locale] ?? '', host: seo.host, cardUrl: id && saved.paths[locale] ? `/og${saved.paths[locale]}.png?v=${encodeURIComponent(saved.updatedAt ?? '')}` : null, stale: dirty, titleTemplate: seo.titleTemplate, separator: seo.separator, linkPool: seo.linkPool, pageId: id, queries: seo.queries[locale] ?? [], rank: seo.rank[locale] ?? null, indexed: seo.indexed[locale] ?? null }}
@@ -670,7 +684,10 @@ export default function PageEditor({ initial, parents, languages, roots, seo, ai
       </div>
 
       {id && (
-        <Revisions page postId={id} open={showRevisions} onOpenChange={setShowRevisions} current={texts} onRestore={async (l, r) => {
+        <Revisions page postId={id} open={showRevisions} onOpenChange={setShowRevisions} current={texts} locale={locale} onRestorePart={(l, old, index) => {
+          if (l !== locale) return void toast.error(pt('Open the text in the language of this version first.'));
+          if (onRestorePart(old, index) !== null) toast.success(pt('Section restored. You can undo it in the text.'));
+        }} onRestore={async (l, r) => {
           const was = stateRef.current.drafts[l] ?? EMPTY;
           try {
             await patch({ action: 'snapshot', locale: l });

@@ -126,13 +126,14 @@ const isOwnUrl = (href: string) => {
 };
 
 const CLEAN: sanitizeHtml.IOptions = {
-  allowedTags: sanitizeHtml.defaults.allowedTags.concat(['img', 'figure', 'figcaption', 'h1', 'h2', 'del']),
+  allowedTags: sanitizeHtml.defaults.allowedTags.concat(['img', 'figure', 'figcaption', 'h1', 'h2', 'del', 'details', 'summary']),
   allowedAttributes: {
     a: ['href', 'title', 'rel', 'target'],
     img: ['src', 'alt', 'title', 'loading', 'decoding', 'width', 'height'],
     code: ['class'],
     th: ['align'],
     td: ['align'],
+    details: ['open'],
   },
   transformTags: {
     // Sayfanın tek h1'i yazı başlığıdır; gövdedeki h1 bir alt düzeye iner.
@@ -151,7 +152,8 @@ const CLEAN: sanitizeHtml.IOptions = {
 function sanitize(src: string, locale: Locale = defaultLocale()) {
   const fn = extractFootnotes(src);
   // Temizlikten sonraki dönüşümler (altyazı, not kutusu, gömme) yalnızca kendi ürettikleri, kaçırılmış HTML'i ekler.
-  const html = embeds(callouts(figures(galleries(responsiveImages(sanitizeHtml(marked.parse(fn.src, { async: false }), CLEAN), locale))), locale), locale);
+  const clean = sanitizeHtml(markTasks(marked.parse(fn.src, { async: false })), CLEAN);
+  const html = embeds(buttons(callouts(tasks(figures(galleries(responsiveImages(imageWidths(clean), locale))), locale), locale)), locale);
   return fn.notes.length ? applyFootnotes(html, fn.notes, locale) : html;
 }
 
@@ -164,10 +166,31 @@ export const clearRenderCache = () => rendered.clear();
 function figures(html: string) {
   return html.replace(/<p>\s*((?:<picture>[\s\S]*?<\/picture>)|(?:<img\b[^>]*>)|(?:<video\b[^>]*><\/video>))\s*<\/p>/g, (all, img: string) => {
     const title = img.match(/<(?:img|video)\b[^>]*\stitle="([^"]*)"/)?.[1];
-    if (!title) return all;
-    return `<figure>${img.replace(/\stitle="[^"]*"/, '')}<figcaption>${title}</figcaption></figure>`;
-  });
+    const width = img.match(WIDTH_ATTR)?.[1];
+    if (!title && !width) return all;
+    return `<figure${width ? ` class="img-w img-w-${width}"` : ''}>${img.replace(/\stitle="[^"]*"/, '')}${title ? `<figcaption>${title}</figcaption>` : ''}</figure>`;
+  }).replace(new RegExp(WIDTH_ATTR, 'g'), '');
 }
+
+// --- Görsel genişliği ---
+// Adresin sonundaki "#w=50" görselin sütunun yarısı kadar yer tutacağını söyler. Yalnızca tek başına duran görselde
+// anlamı vardır; galeride ve metnin içindeki görselde atılır.
+const WIDTH_ATTR = /\sdata-w="(33|50|75)"/;
+const imageWidths = (html: string) => html.replace(/(<img\b[^>]*\ssrc="[^"#]*)#w=(33|50|75)"/g, '$1" data-w="$2"');
+
+// --- Görev listesi ---
+// "- [x] yapıldı": onay kutusu bir form öğesi değil, adı ekran okuyucuya okunan bir işarettir. RSS'te ve e-postada da görünür.
+const markTasks = (html: string) => html.replace(/<li>(<p>)?<input ([^>]*)type="checkbox">\s*/g, (_all, p: string | undefined, attrs: string) => `<li>${p ?? ''}⟦task:${attrs.includes('checked') ? 1 : 0}⟧`);
+function tasks(html: string, locale: Locale) {
+  if (!html.includes('⟦task:')) return html;
+  const names = t(locale).callouts;
+  return html.replace(/<li>(<p>)?⟦task:([01])⟧/g, (_all, p: string | undefined, d: string) => `<li class="task${d === '1' ? ' task-done' : ''}">${p ?? ''}<span class="task-box" role="img" aria-label="${attr(d === '1' ? names.done : names.todo)}">${d === '1' ? '☑' : '☐'}</span> `);
+}
+
+// --- Düğme ---
+// Kendi satırında duran [[Yazı]](adres) düğme olur (bültende de aynı yazım).
+const LONE_BUTTON = /<p>((?:\s*<a href="[^"]*"[^>]*>\[(?:(?!<\/a>)[^\]])+\]<\/a>\s*)+)<\/p>/g;
+const buttons = (html: string) => html.replace(LONE_BUTTON, (_all, inner: string) => `<p class="button-row">${inner.replace(/<a (href="[^"]*"[^>]*)>\[([\s\S]*?)\]<\/a>/g, '<a class="post-button" $1>$2</a>')}</p>`);
 
 // --- Galeri ---
 // Aynı paragrafta art arda duran iki ya da daha çok görsel (aralarında yalnızca satır sonu) ızgara olur; görsele
@@ -183,11 +206,15 @@ function galleries(html: string) {
 
 // --- Not kutuları ---
 // GitHub'ın yazımı: "> [!NOT]" ile başlayan alıntı renkli bir kutu olur. Türkçe ve İngilizce işaretler tanınır.
-const CALLOUT: Record<string, 'note' | 'tip' | 'warning'> = {
+const CALLOUT: Record<string, 'note' | 'tip' | 'warning' | 'details'> = {
   NOT: 'note', NOTE: 'note', BİLGİ: 'note', BILGI: 'note', INFO: 'note', IMPORTANT: 'note', ÖNEMLİ: 'note', ONEMLI: 'note',
   İPUCU: 'tip', IPUCU: 'tip', TIP: 'tip',
   UYARI: 'warning', WARNING: 'warning', DİKKAT: 'warning', DIKKAT: 'warning', CAUTION: 'warning',
+  // Açılır bölüm: işaretin yanındaki metin başlığıdır, tıklayınca altındakiler açılır.
+  DETAILS: 'details', DETAY: 'details', AYRINTI: 'details',
 };
+/** "[!NOT]" gibi bir işaretin türü; tanınmıyorsa undefined. */
+export const calloutKind = (mark: string) => CALLOUT[mark.toLocaleUpperCase('tr')] ?? CALLOUT[mark.toUpperCase()];
 const CALLOUT_OPEN = /<blockquote>\s*<p>\[!([^\]\s]{2,12})\]\s*/g;
 
 function callouts(html: string, locale: Locale) {
@@ -196,7 +223,7 @@ function callouts(html: string, locale: Locale) {
   let out = '';
   let last = 0;
   for (const m of html.matchAll(CALLOUT_OPEN)) {
-    const kind = CALLOUT[m[1]!.toLocaleUpperCase('tr')] ?? CALLOUT[m[1]!.toUpperCase()];
+    const kind = calloutKind(m[1]!);
     if (!kind || m.index! < last) continue;
     // Eşleşen kapanış etiketi: iç içe alıntılar sayılarak bulunur.
     let depth = 1;
@@ -213,6 +240,18 @@ function callouts(html: string, locale: Locale) {
     }
     if (close < 0) continue;
     i = m.index! + m[0].length;
+    if (kind === 'details') {
+      // Başlık ilk satırdır: işaretin satırı ya da ilk paragrafın sonuna kadar.
+      const body = html.slice(i, close);
+      // İşaretin satırında başka bir şey yoksa bölümün adı yoktur.
+      const end = m[0].includes('\n', m[0].indexOf(']')) ? 0 : Math.min(...[body.indexOf('\n'), body.indexOf('</p>'), body.indexOf('<br')].filter((n) => n >= 0), body.length);
+      const title = body.slice(0, end).trim();
+      const balanced = (title.match(/<[a-z]/g) ?? []).length === (title.match(/<\/[a-z]/g) ?? []).length;
+      const rest = `<p>${body.slice(end).replace(/^<br\s*\/?>/, '').trimStart()}`.replace(/^<p>\s*<\/p>\s*/, '');
+      out += html.slice(last, m.index) + `<details class="fold"><summary>${(balanced ? title : title.replace(/<[^>]+>/g, '')) || attr(names.details)}</summary><div class="fold-body">${callouts(rest, locale)}</div></details>`;
+      last = close + '</blockquote>'.length;
+      continue;
+    }
     const inner = `<p>${html.slice(i, close)}`.replace(/^<p>\s*<\/p>\s*/, '');
     out += html.slice(last, m.index) + `<aside class="callout callout-${kind}"><p class="callout-title">${attr(names[kind])}</p>${inner}</aside>`;
     last = close + '</blockquote>'.length;
@@ -429,7 +468,7 @@ function responsiveImages(html: string, locale: Locale) {
     // Markdown'daki alt metin boşsa (![](adres)) görselin kütüphanedeki alt metni kullanılır; o da boşsa süs görselidir.
     const alt = tag.match(/\salt="([^"]*)"/)?.[1]?.trim() || attr(altOf(row, locale));
     const title = tag.match(/\stitle="([^"]*)"/)?.[1];
-    const titled = title ? ` title="${title}"` : '';
+    const titled = `${title ? ` title="${title}"` : ''}${tag.match(WIDTH_ATTR)?.[0] ?? ''}`;
     if (row.kind === 'video' || row.kind === 'audio' || row.kind === 'pdf') {
       const file = attr(publicUrl(row.originalKey));
       const label = alt ? ` aria-label="${alt}"` : '';
@@ -456,8 +495,9 @@ function responsiveImages(html: string, locale: Locale) {
 }
 
 export const plainExcerpt = (src: string, max = 180) => {
-  // Dipnot açıklamaları ve gönderme işaretleri özete, aramaya ve meta açıklamaya karışmaz.
-  const text = sanitizeHtml(marked.parse(extractFootnotes(src).src.replace(FN_MARK, ''), { async: false }), { allowedTags: [], allowedAttributes: {} })
+  // Dipnot açıklamaları, gönderme ve blok işaretleri özete, aramaya ve meta açıklamaya karışmaz.
+  const marks = extractFootnotes(src).src.replace(FN_MARK, '').replace(/^(\s*(?:>\s*)+)\[![^\]\s]{2,12}\][ \t]*/gm, '$1').replace(/^[ \t]*\[\[([^\]\n]+)\]\]\([^)\n]*\)[ \t]*$/gm, '$1');
+  const text = sanitizeHtml(marked.parse(marks, { async: false }), { allowedTags: [], allowedAttributes: {} })
     .replace(/\s+/g, ' ')
     .trim();
   return text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, '')}…` : text;

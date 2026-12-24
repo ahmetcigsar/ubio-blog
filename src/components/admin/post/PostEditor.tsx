@@ -27,17 +27,19 @@ import {
 import { cn } from '@/lib/utils';
 import { ImageDialog, type Uploaded } from './ImageDialog';
 import { LibraryDialog, libraryMarkdown } from './LibraryDialog';
-import { MarkdownPane, type Draft } from './MarkdownPane';
+import { MarkdownPane, type Draft, type PaneArea } from './MarkdownPane';
 import { Preview } from './Preview';
 import { Segmented } from '@/components/admin/ui/segmented';
 import { Settings, type Cover, type Locale, type SettingsTab } from './Settings';
 import { Revisions, type Current } from './Revisions';
 import { ScoreBadge } from './SeoPanel';
 import { Outline } from './Outline';
+import { DraftNotes, NotesBadge, useDraftNotes } from './DraftNotes';
+import { useTextJumps } from './useTextJumps';
 import { PublishCheck, type Check } from './PublishCheck';
 import { Templates } from './Templates';
 import { Suggestions, type AiSuggestions } from './Suggestions';
-import { emptyAltImages, emptyHeadings, importMarkdown, replaceLinkTarget, revealCaret } from './editing';
+import { emptyAltImages, emptyHeadings, importMarkdown, replaceLinkTarget } from './editing';
 import type { LinkIssue } from '@/lib/server/link-check';
 import { analyzeSeo, scoreTone } from '@/lib/seo-analysis';
 import { defaultLocale } from '@/lib/locale';
@@ -76,6 +78,8 @@ interface State {
   featured: boolean;
   /** Yazı kategorisi; boşsa kategorisiz. */
   categoryId: number | null;
+  /** Kelime hedefi; boşsa yok. */
+  wordGoal: number | null;
   /** İnceleme bilgisi; Reviews modülü kapalıyken null (alanlar gösterilmez ve gönderilmez). */
   review: ReviewDraft | null;
   announce: boolean;
@@ -100,7 +104,7 @@ function fromSnapshot(s: PostSnapshot, codes: Locale[]): State {
       ? { title: d.title, slug: d.slug, excerpt: d.excerpt, body: d.body, tags: d.tags, series: d.series, seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword, canonicalUrl: d.canonicalUrl, socialTitle: d.socialTitle, socialDescription: d.socialDescription, summary: d.summary ?? '', newsletterNote: d.newsletterNote, reviewItem: d.reviewItem ?? '', reviewVerdict: d.reviewVerdict ?? '', reviewPros: d.reviewPros ?? '', reviewCons: d.reviewCons ?? '', reviewUpdates: d.reviewUpdates ?? '[]', slugTouched: s.status === 'published' || (Boolean(d.title) && d.slug !== slugify(d.title)) }
       : EMPTY;
   }
-  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, categoryId: s.categoryId ?? null, review: s.review ?? null, announce: s.announce, syndicate: s.syndicate, seoNoindex: s.seoNoindex, cover: s.cover, socialImage: s.socialImage, drafts };
+  return { status: s.status, publishedAt: s.publishedAt, commentsOpen: s.commentsOpen, featured: s.featured, categoryId: s.categoryId ?? null, wordGoal: s.wordGoal ?? null, review: s.review ?? null, announce: s.announce, syndicate: s.syndicate, seoNoindex: s.seoNoindex, cover: s.cover, socialImage: s.socialImage, drafts };
 }
 const slugsOf = (s: PostSnapshot) => Object.fromEntries(Object.entries(s.drafts).map(([l, d]) => [l, d.slug])) as Record<Locale, string>;
 
@@ -113,6 +117,7 @@ function fields(s: State, codes: Locale[]): [string, string][] {
     ['coverAlt', s.cover?.alt ?? ''],
     ['socialImageId', s.socialImage?.id ?? ''],
     ['categoryId', s.categoryId ? String(s.categoryId) : ''],
+    ['wordGoal', s.wordGoal ? String(s.wordGoal) : ''],
   ];
   if (s.commentsOpen) out.push(['commentsOpen', 'on']);
   if (s.featured) out.push(['featured', 'on']);
@@ -297,7 +302,9 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
   const [translating, setTranslating] = useState<Locale | null>(null);
   const [confirmTranslate, setConfirmTranslate] = useState<{ from: Locale; to: Locale } | null>(null);
   const [suggest, setSuggest] = useState<{ open: boolean; loading: boolean; error: string; data: AiSuggestions | null; locale: Locale }>({ open: false, loading: false, error: '', data: null, locale: defaultLocale() });
-  const areas = useRef<Record<Locale, HTMLTextAreaElement | null>>({});
+  // Dil ve görünüm değişince yazı alanının geri alma geçmişi burada saklanır.
+  const [undoMemory] = useState(() => new Map<string, unknown>());
+  const areas = useRef<Record<Locale, PaneArea | null>>({});
   const previewBox = useRef<HTMLDivElement>(null);
 
   // Google başlık yazı tipinde piksel ölçümü (tarayıcıda; sunucu çiziminde ölçüm yoktur).
@@ -556,7 +563,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
       const el = areas.current[locale];
       const box = previewBox.current;
       if (!el || !box) return;
-      const r = el.getBoundingClientRect();
+      const r = el.dom.getBoundingClientRect();
       const span = r.height - window.innerHeight * 0.6;
       const ratio = span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0;
       box.scrollTop = ratio * (box.scrollHeight - box.clientHeight);
@@ -743,6 +750,13 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
     [seo, paths, state.cover, id, measure],
   );
   const report = useMemo(() => seoFor(locale, cur), [seoFor, locale, cur]);
+  const notes = useDraftNotes('post', id, Boolean(previewToken));
+  const openNotes = () => {
+    setZen(false);
+    setShowSettings(true);
+    setSettingsOpen(true);
+    setSettingsTab('yayin');
+  };
   const openSeo = () => {
     setZen(false);
     setShowSettings(true);
@@ -786,20 +800,25 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
     if (l === source) setSource(target);
     setLocale(l);
   };
-  const areaSetters = useMemo(() => Object.fromEntries(codes.map((l) => [l, (el: HTMLTextAreaElement | null) => void (areas.current[l] = el)])), [codes]);
-  const jump = (offset: number) => {
+  const areaSetters = useMemo(() => Object.fromEntries(codes.map((l) => [l, (el: PaneArea | null) => void (areas.current[l] = el)])), [codes]);
+  /** Yazı alanı dil ya da görünüm değişince yeniden kurulur: hazır olana kadar kısa süre beklenir. */
+  const withArea = (l: Locale, fn: (el: PaneArea) => void, tries = 40) => {
+    const el = areas.current[l];
+    if (el) fn(el);
+    else if (tries) setTimeout(() => withArea(l, fn, tries - 1), 50);
+  };
+  const jump = (offset: number, end = offset) => {
     // Dar ekranda ayarlar metnin üstünü örter ve kapanırken odağı geri alır: önce kapanması beklenir.
     const wait = settingsOpen ? 250 : 0;
     setSettingsOpen(false);
     setNarrowView('write');
-    setTimeout(() => {
-      const el = areas.current[locale];
-      if (!el) return;
+    setTimeout(() => withArea(locale, (el) => {
       el.focus();
-      el.setSelectionRange(offset, offset);
-      revealCaret(el, offset, true);
-    }, wait);
+      el.setSelectionRange(offset, end);
+      el.reveal(offset, true);
+    }), wait);
   };
+  const { onShowCheck, onMove, onRestorePart } = useTextJumps({ locale, body: cur.body, keyword: cur.focusKeyword, ownTitle: !cur.seoTitle.trim(), areas, jump, setBody: (body) => setDraft(locale, { body }) });
   /** Bir dildeki metinde bir yere gider (dil değişirse alan çizildikten sonra); görselse ayar penceresini de açar. */
   const jumpTo = (l: Locale, offset: number, openImage = false) => {
     setZen(false);
@@ -807,14 +826,12 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
     setNarrowView('write');
     if (mode === 'translate' && l !== locale && l !== source) changeMode('write');
     if (mode !== 'translate') setLocale(l);
-    setTimeout(() => {
-      const el = areas.current[l];
-      if (!el) return;
+    setTimeout(() => withArea(l, (el) => {
       el.focus();
-      el.setSelectionRange(offset, offset);
-      revealCaret(el, offset, true);
-      if (openImage) el.dispatchEvent(new CustomEvent('gorsel-ayarlari', { detail: { offset } }));
-    }, 60);
+      el.setSelectionRange(offset);
+      el.reveal(offset, true);
+      if (openImage) el.openImage(offset + 2);
+    }), 60);
   };
   /** Eskimiş çeviri uyarısı: kaynak dil sonradan değişti. Yan yana açılır, yeniden çevrilir ya da güncel sayılır. */
   const staleNote = (l: Locale) => {
@@ -840,6 +857,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
       </div>
     );
   };
+  const linkCheck = useMemo(() => ({ id, origin: seo.origin }), [id, seo.origin]);
   const pane = (l: Locale, extra?: { label?: string; autoFocus?: boolean; starter?: boolean }) => (
     <MarkdownPane
       key={l}
@@ -853,6 +871,10 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
       onTemplate={(insert) => setTemplates({ insert })}
       onArea={areaSetters[l]}
       linkPool={seo.linkPool}
+      linkCheck={linkCheck}
+      keep={undoMemory}
+      notes={notes.notes}
+      goal={state.wordGoal}
       typewriter={zen}
       ai={ai}
       {...extra}
@@ -986,6 +1008,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
 
         <div className="ms-auto flex shrink-0 items-center gap-1.5">
           {/* Boş yazıda puan anlamsız (ve yanıltıcı) olurdu. */}
+          {!zen && <NotesBadge state={notes} onOpen={openNotes} className="hidden sm:flex" />}
           {!zen && (cur.title.trim() || cur.body.trim()) && <span className="contents max-[359px]:hidden"><ScoreBadge score={report.score} onClick={openSeo} /></span>}
           {!zen && (
             <div className="me-1 hidden lg:block">
@@ -1117,6 +1140,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
                 </button>
               )}
               {mode !== 'translate' && !trashed && !filled(locale) && <div className="max-lg:hidden">{translateButton(codes.find((l) => l !== locale && filled(l)) ?? defaultLocale(), locale)}</div>}
+              <NotesBadge state={notes} onOpen={openNotes} className="ms-auto flex sm:hidden [&+div]:ms-0" />
               <EditorSwitch preview={narrowView === 'preview'} onPreview={() => { setNarrowView((v) => (v === 'preview' ? 'write' : 'preview')); window.scrollTo({ top: 0 }); }} onSettings={() => setSettingsOpen(true)} disabled={trashed} />
             </div>
           )}
@@ -1187,10 +1211,11 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
                 cover={state.cover}
                 tagPool={tagPool}
                 seriesPool={seriesPool}
-                outline={cur.body.trim() ? <Outline body={cur.body} onJump={jump} /> : undefined}
+                outline={<Outline body={cur.body} onJump={jump} onMove={onMove} goal={state.wordGoal} onGoal={(wordGoal) => setPost({ wordGoal })} />}
+                onShowCheck={onShowCheck}
                 onSuggest={ai ? () => loadSuggestions(locale) : undefined}
                 seo={{ report, siteName: seo.names[locale] ?? '', host: seo.host, cardUrl, stale: dirty, titleTemplate: seo.titleTemplate, separator: seo.separator, linkPool: seo.linkPool, postId: id, queries: seo.queries[locale] ?? [], rank: seo.rank[locale] ?? null, indexed: seo.indexed[locale] ?? null, changes: seo.changes[locale] ?? [] }}
-                preview={id ? { token: previewToken, slugs: savedSlugs, live: savedStatus === 'published' && !scheduled, onToggle: togglePreview } : undefined}
+                preview={id ? { origin: seo.origin, token: previewToken, slugs: savedSlugs, live: savedStatus === 'published' && !scheduled, onToggle: togglePreview } : undefined}
                 onDuplicate={id ? duplicate : undefined}
                 announcement={id ? { previewUrl: (l) => `/api/admin/announce?id=${id}&dil=${l}`, onTest: testAnnouncement } : undefined}
                 locale={locale}
@@ -1206,6 +1231,7 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
                 onSocialLibrary={() => setLibrary({ purpose: 'social' })}
                 onDelete={id ? () => setConfirmTrash(true) : undefined}
                 onRevisions={id ? () => setShowRevisions(true) : undefined}
+                notes={notes.notes.length || previewToken ? <DraftNotes state={notes} locale={locale} locales={codes.length} body={cur.body} onJump={jump} onLocale={setLocale} /> : undefined}
               />
           </EditorSettings>
         )}
@@ -1217,6 +1243,11 @@ export default function PostEditor({ initial, categories = [], reviewCategories 
           open={showRevisions}
           onOpenChange={setShowRevisions}
           current={currentTexts}
+          locale={locale}
+          onRestorePart={(l, old, index) => {
+            if (l !== locale) return void toast.error(pt('Open the text in the language of this version first.'));
+            if (onRestorePart(old, index) !== null) toast.success(pt('Section restored. You can undo it in the text.'));
+          }}
           onRestore={async (l, r) => {
             // Önce sunucudaki o anki metin sürüm olarak saklanır; düzenleyicideki kaydedilmemiş metin de
             // "Geri al" ile döndürülebilir. Böylece geri yükleme hiçbir metni sessizce silmez.

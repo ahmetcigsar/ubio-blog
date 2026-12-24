@@ -85,6 +85,18 @@
   "writtenBy": "作者：",
   "findMe": "在这里找到我",
   "draftPreview": "草稿预览。只有你能看到这个页面。",
+  "draftNotes": {
+    "intro": "草稿预览。选中一段文字即可留言，也可以在文末填写。",
+    "title": "对这篇草稿的留言",
+    "lead": "作者和拥有此链接的人都能看到留言。",
+    "add": "添加留言",
+    "quote": "针对这段文字",
+    "general": "移除引用",
+    "note": "你的留言",
+    "send": "提交留言",
+    "sent": "留言已添加。",
+    "close": "关闭"
+  },
   "yearInReview": "年度回顾",
   "postsUnit": "篇文章",
   "postOne": "篇文章",
@@ -261,7 +273,10 @@
   "callouts": {
     "note": "注意",
     "tip": "提示",
-    "warning": "警告"
+    "warning": "警告",
+    "details": "详情",
+    "done": "已完成",
+    "todo": "待办"
   },
   "embed": {
     "play": "播放",

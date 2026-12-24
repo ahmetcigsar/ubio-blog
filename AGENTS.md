@@ -59,6 +59,15 @@ Panel pages are built from shared parts, so they look and work the same everywhe
 
 `tests/touch.test.ts` checks these.
 
+## The writing area
+
+Posts, pages, newsletters and the other Markdown fields share `MarkdownPane` (`src/components/admin/post/`).
+
+- **Markdown is the only stored form.** The live view (`cm/live.ts`) draws decorations over it and never changes the text. Tables and images are React widgets drawn through `cm/widget-store.ts`.
+- **Text work is in plain functions** without React or CodeMirror (`blocks.ts`, `table.ts`, `quality.ts`, `diff.ts`, `seo-places.ts`, `note-place.ts`), tested in `tests/editor-blocks.test.ts`. Components reach the text through `EditorHandle` (`cm/handle.ts`), not through CodeMirror.
+- **CodeMirror is loaded lazily** by `LiveArea.tsx`; do not import `cm/editor.ts` anywhere else.
+- **A new block has to work everywhere:** the live view, `src/lib/server/markdown.ts` and its styles in `global.css`, the preview in `admin.css`, RSS and `newsletter-mail.ts`. `tests/post-blocks.test.ts` checks the output.
+
 ## Two targets
 
 The same code runs on Node (Docker) and on Cloudflare (a Worker with one Durable Object). `pnpm build` makes the Node target, `pnpm build:cloudflare` the Cloudflare one.

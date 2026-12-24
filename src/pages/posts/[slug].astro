@@ -2,12 +2,14 @@
 import Post from '../../views/Post.astro';
 import { path } from '../../lib/i18n';
 import { commentsOpenFor, getPostBySlug, isLive } from '../../lib/server/content';
-import { submitComment, type FormOutcome } from '../../lib/server/forms';
+import { submitComment, submitDraftNote, type FormOutcome } from '../../lib/server/forms';
 import { env } from '../../lib/server/env';
+import { safeEqual } from '../../lib/server/security';
 
 const locale = Astro.locals.locale;
 // ?onizleme=<belirteç>: panelden paylaşılan gizli bağlantı, taslağı oturum açmadan okutur.
-const data = getPostBySlug(locale, Astro.params.slug!, Astro.locals.admin, Astro.url.searchParams.get('onizleme'));
+const token = Astro.url.searchParams.get('onizleme');
+const data = getPostBySlug(locale, Astro.params.slug!, Astro.locals.admin, token);
 if (!data) return Astro.rewrite('/404');
 const live = isLive(data.post);
 if (!live) {
@@ -16,11 +18,16 @@ if (!live) {
   Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
 }
 
+// Gizli bağlantıyla okunan taslağa not bırakılabilir (yönetici de bağlantıyı açarsa notları burada görür).
+const noting = !live && Boolean(token && data.post.previewToken && safeEqual(data.post.previewToken, token));
 let outcome: FormOutcome = { result: null, values: {} };
-if (Astro.request.method === 'POST' && commentsOpenFor(data.post) && (live || Astro.locals.admin)) {
+if (Astro.request.method === 'POST' && noting) {
+  outcome = await submitDraftNote(Astro, { postId: data.post.id }, { title: data.tr.title, locale: data.tr.locale });
+  if (outcome.result === 'ok') return Astro.redirect(`${path(locale, 'posts', data.tr.slug)}?onizleme=${encodeURIComponent(token!)}&not=ok#taslak-notlari`, 303);
+} else if (Astro.request.method === 'POST' && commentsOpenFor(data.post) && (live || Astro.locals.admin)) {
   const url = path(locale, 'posts', data.tr.slug);
   outcome = await submitComment(Astro, { postId: data.post.id }, { title: data.tr.title, url: env.siteUrl + url });
   if (outcome.result === 'ok') return Astro.redirect(`${url}?yorum=ok#yorum-yaz`, 303);
 }
 ---
-<Post data={data} result={outcome.result} values={outcome.values} fields={outcome.fields} />
+<Post data={data} result={outcome.result} values={outcome.values} fields={outcome.fields} noting={noting} />

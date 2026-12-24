@@ -74,10 +74,14 @@ export function PageSettings(p: {
   onCoverFile: (f: File) => void;
   onCoverLibrary: () => void;
   outline?: React.ReactNode;
+  /** SEO bulgusunun metindeki yerine gider (bkz. SeoPanel). */
+  onShowCheck?: (check: string) => (() => void) | null;
   menu: { on: boolean; disabled: boolean; onToggle: (on: boolean) => void };
   /** Gizli önizleme bağlantısı; kaydedilmemiş ya da yayındaki sayfada yoktur. */
   preview?: { url: string; onToggle: (on: boolean) => void };
   onRevisions?: () => void;
+  /** Önizleme bağlantısından bırakılan notlar (bkz. DraftNotes). */
+  notes?: React.ReactNode;
   onDuplicate?: () => void;
   onDelete?: () => void;
   onSuggest?: () => void;
@@ -201,6 +205,7 @@ export function PageSettings(p: {
           )}
         </Section>
       )}
+      {p.notes && <Section title={pt('Notes on the draft')}>{p.notes}</Section>}
       {p.onRevisions && <button type="button" onClick={p.onRevisions} className={quiet}><History className="size-4" /> {pt('Version history')}</button>}
       {p.onDuplicate && <button type="button" onClick={p.onDuplicate} className={quiet}><CopyPlus className="size-4" /> {pt('Create a draft copy')}</button>}
       {p.onDelete && <button type="button" onClick={p.onDelete} className="flex h-9 items-center justify-center gap-2 rounded-lg text-sm text-destructive hover:bg-destructive/10"><Trash2 className="size-4" /> {pt('Move to the trash')}</button>}
@@ -211,7 +216,7 @@ export function PageSettings(p: {
   const seoTab = (
     <>
       <Section title={pt('SEO analysis')} aside={langBadge}>
-        <SeoPanel page report={seo.report} keyword={d.focusKeyword} onKeyword={keyword} suggestions={[]} locale={locale} />
+        <SeoPanel page report={seo.report} keyword={d.focusKeyword} onKeyword={keyword} suggestions={[]} locale={locale} onShow={p.onShowCheck} />
         <IndexLine state={seo.indexed} />
         <KeywordRankChart rank={seo.rank} />
         <SearchQueries page rows={seo.queries} keyword={d.focusKeyword} onKeyword={keyword} locale={locale} />

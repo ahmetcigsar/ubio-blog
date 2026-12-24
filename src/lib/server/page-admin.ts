@@ -9,7 +9,7 @@ import { allLanguages, defaultLocale, isLocale, locales, reservedSegments, type 
 import { MAX_MENU_LINKS, MAX_MENU_NAME, parseMenuLinks, type MenuLink } from '../menu';
 import { panelTag, pt } from '../pt';
 import { countWords, plainCommas } from '../words';
-import { staleLocales } from './admin';
+import { staleLocales, stripUploads, type VersionText } from './admin';
 import { audit, type AuditCtx } from './audit';
 import { getSettings, setSetting } from './content';
 import { hashPassword } from './downloads';
@@ -288,27 +288,43 @@ const REVISION_KEEP = 30;
 const metaOf = (r: Pick<TrRow, 'excerpt' | 'seoTitle' | 'seoDescription' | 'focusKeyword'>) => ({ excerpt: r.excerpt ?? null, seoTitle: r.seoTitle ?? null, seoDescription: r.seoDescription ?? null, focusKeyword: r.focusKeyword ?? null });
 
 /** Değişmeden önceki metni saklar: aynı sayfaya en fazla on dakikada bir, yayımlama anında her zaman (bkz. admin → keepRevision). */
-function keepRevision(row: TrRow, opts: { force: boolean; published?: boolean }) {
+function keepRevision(row: TrRow, opts: { force: boolean; published?: boolean; label?: string }) {
   if (!row.body.trim()) return;
   const where = and(eq(revisions.pageId, row.pageId), eq(revisions.locale, row.locale));
   const last = db.select().from(revisions).where(where).orderBy(desc(revisions.createdAt), desc(revisions.id)).get();
   const meta = metaOf(row);
   if (last && last.title === row.title && last.body === row.body && JSON.stringify(last.meta ?? null) === JSON.stringify(meta)) {
-    if (opts.published && !last.published) db.update(revisions).set({ published: true }).where(eq(revisions.id, last.id)).run();
+    if ((opts.published && !last.published) || opts.label) db.update(revisions).set({ published: last.published || Boolean(opts.published), ...(opts.label ? { label: opts.label } : {}) }).where(eq(revisions.id, last.id)).run();
     return;
   }
   if (!opts.force && last && Date.now() - last.createdAt.getTime() < REVISION_GAP_MS) return;
-  db.insert(revisions).values({ pageId: row.pageId, locale: row.locale, title: row.title, body: row.body, meta, published: Boolean(opts.published) }).run();
-  const keep = db.select({ id: revisions.id }).from(revisions).where(where).orderBy(desc(revisions.createdAt), desc(revisions.id)).limit(REVISION_KEEP).all().map((r) => r.id);
-  if (keep.length === REVISION_KEEP) db.delete(revisions).where(and(where, notInArray(revisions.id, keep))).run();
+  db.insert(revisions).values({ pageId: row.pageId, locale: row.locale, title: row.title, body: row.body, meta, published: Boolean(opts.published), label: opts.label ?? null }).run();
+  const keep = db.select({ id: revisions.id }).from(revisions).where(and(where, isNull(revisions.label))).orderBy(desc(revisions.createdAt), desc(revisions.id)).limit(REVISION_KEEP).all().map((r) => r.id);
+  if (keep.length === REVISION_KEEP) db.delete(revisions).where(and(where, isNull(revisions.label), notInArray(revisions.id, keep))).run();
 }
 export function snapshotPage(id: number, locale: Locale) {
   const row = rowsOf(id).find((r) => r.locale === locale);
   if (row) keepRevision(row, { force: true });
 }
+const REVISION_LABEL_MAX = 80;
+/** Düzenleyicideki metni adıyla saklar; adı olan sürüm silinmez (bkz. admin → nameVersion). */
+export function namePageVersion(id: number, locale: Locale, name: string, text: VersionText) {
+  const row = rowsOf(id).find((r) => r.locale === locale);
+  const label = name.trim().slice(0, REVISION_LABEL_MAX);
+  const body = stripUploads(text.body).trim();
+  if (!row) throw new PageError(pt('Save the page first.'));
+  if (!label || !body) throw new PageError(pt('Write a name for the version.'));
+  const or = (v: string | undefined, was: string | null) => (v === undefined ? was : v.trim() || null);
+  keepRevision({ ...row, title: text.title.trim().slice(0, 200), body, excerpt: or(text.excerpt, row.excerpt), seoTitle: or(text.seoTitle, row.seoTitle), seoDescription: or(text.seoDescription, row.seoDescription), focusKeyword: or(text.focusKeyword, row.focusKeyword) }, { force: true, label });
+}
+export function labelPageRevision(id: number, name: string) {
+  const label = name.trim().slice(0, REVISION_LABEL_MAX) || null;
+  if (!db.update(revisions).set({ label }).where(eq(revisions.id, id)).returning({ id: revisions.id }).get()) throw new PageError(pt('Version not found.'));
+  return label;
+}
 export const listPageRevisions = (id: number) =>
   db.select().from(revisions).where(eq(revisions.pageId, id)).orderBy(desc(revisions.createdAt), desc(revisions.id)).all()
-    .map((r) => ({ id: r.id, locale: r.locale, title: r.title, words: countWords(r.body), published: r.published, createdAt: r.createdAt.toISOString() }));
+    .map((r) => ({ id: r.id, locale: r.locale, title: r.title, words: countWords(r.body), published: r.published, label: r.label, createdAt: r.createdAt.toISOString() }));
 export const getPageRevision = (id: number) => db.select().from(revisions).where(eq(revisions.id, id)).get() ?? null;
 
 /** Metni toplu değiştiren araçlar (kırık bağlantı onarımı, "görseli çıkar ve sil") için: eski hâli sürüm olarak kalır. */

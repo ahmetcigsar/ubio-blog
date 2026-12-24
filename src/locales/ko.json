@@ -85,6 +85,18 @@
   "writtenBy": "글쓴이",
   "findMe": "여기서 만나요",
   "draftPreview": "초안 미리보기입니다. 이 페이지는 본인에게만 보입니다.",
+  "draftNotes": {
+    "intro": "초안 미리보기입니다. 문장을 선택해 메모를 남기거나 글 끝에 적어 주세요.",
+    "title": "이 초안에 대한 메모",
+    "lead": "메모는 글쓴이와 이 링크를 아는 모든 사람이 읽을 수 있습니다.",
+    "add": "메모 추가",
+    "quote": "이 부분에 대해",
+    "general": "인용 지우기",
+    "note": "메모",
+    "send": "메모 남기기",
+    "sent": "메모를 추가했습니다.",
+    "close": "닫기"
+  },
   "yearInReview": "한 해 돌아보기",
   "postsUnit": "개의 글",
   "postOne": "개의 글",
@@ -261,7 +273,10 @@
   "callouts": {
     "note": "참고",
     "tip": "도움말",
-    "warning": "주의"
+    "warning": "주의",
+    "details": "자세히",
+    "done": "완료",
+    "todo": "할 일"
   },
   "embed": {
     "play": "재생",

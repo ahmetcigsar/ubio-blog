@@ -42,7 +42,7 @@ describe('panel metinleri', () => {
 
   it('panel sayfalarında ve bileşenlerinde Türkçe metin yok', () => {
     // İçeriğin dilindeki örnekler ve aramadaki harf çevirileri dışında.
-    const allowed = /^(MarkdownPane\.tsx.*Başlık|SeoPanel\.tsx.*sinema salonu|site\.astro.*Yazılım|highlight\.ts|\S+ (const (norm|fold) = .*)?s\.toLocaleLowerCase)/;
+    const allowed = /^(MarkdownPane\.tsx.*Başlık|SeoPanel\.tsx.*sinema salonu|site\.astro.*Yazılım|(?:highlight|quality)\.ts|\S+ (const (norm|fold) = .*)?s\.toLocaleLowerCase)/;
     const left: string[] = [];
     for (const f of files.filter((x) => /src\/(components\/admin|pages\/admin|pages\/api\/admin|layouts\/Admin)/.test(x.replaceAll('\\', '/')))) {
       const code = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '));
