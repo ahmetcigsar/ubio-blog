@@ -12,16 +12,7 @@ Themes are managed under **Appearance → Theme → Themes**. An uploaded theme 
 4. Zip the files (or the folder that holds them), upload the ZIP and preview it.
 5. To update a theme, raise `version` and upload it again with the same `id`. It replaces the old one.
 
-In a copy of this repository, `pnpm theme:pack themes/poster` writes the ZIP to `dist-themes`.
-
-Four complete examples are in the repository:
-
-| Theme | What it shows |
-|---|---|
-| [`themes/poster`](../themes/poster) | Flat section colours, no borders or shadows, wide heavy headings |
-| [`themes/deck`](../themes/deck) | Matte panels, condensed headings, buttons that press down |
-| [`themes/gazette`](../themes/gazette) | A news front page: its own home page layout, rules instead of tiles |
-| [`themes/glossy`](../themes/glossy) | A magazine: a cover in the accent colour, a feature spread, and a font of its own |
+In a copy of this repository, `pnpm theme:pack themes/starter` writes the ZIP to `dist-themes`.
 
 ## What is in the package
 

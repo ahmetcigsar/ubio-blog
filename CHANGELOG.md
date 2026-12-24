@@ -6,6 +6,12 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
+## Unreleased
+
+### Removed
+
+- **The example themes** Poster, Deck, Gazette and Glossy. Ubio Theme is the only design that comes with the software; you can still upload your own. A site that has one of them installed keeps it until it is deleted under Appearance.
+
 ## 2.2.0 - 2026-12-24
 
 Writing and running the site are both redesigned: posts look in the editor the way they do on the site, and the panel has a calmer layout that works as well on a phone as on a computer. There is a magazine theme, a sign-in page you can make your own, and a second step with an authenticator app. Existing installations keep their addresses, content and settings.

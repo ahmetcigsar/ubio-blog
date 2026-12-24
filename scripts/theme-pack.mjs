@@ -1,4 +1,4 @@
-// Bir tema klasörünü panelden yüklenecek .zip dosyasına çevirir: pnpm theme:pack themes/poster [çıktı klasörü]
+// Bir tema klasörünü panelden yüklenecek .zip dosyasına çevirir: pnpm theme:pack themes/starter [çıktı klasörü]
 // Paket burada denetlenmez; panel yüklerken denetler ve hatayı satırıyla söyler.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';

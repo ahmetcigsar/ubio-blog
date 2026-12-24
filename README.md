@@ -300,7 +300,7 @@ Migrations are applied automatically when the server starts.
 | `src/platform` | Code that differs between Node and Cloudflare: database, files, images, schedules |
 | `src/db/schema.ts` | Database schema |
 | `drizzle` | Migrations |
-| `themes` | Example themes and the starter theme |
+| `themes` | The starter theme |
 | `src/locales` | Visitor-facing strings, one file per language |
 | `src/panel-text` | Translations of the admin panel, one file per language; the English text is in the code |
 | `src/panel-locales` | Setup wizard strings, one file per language |
