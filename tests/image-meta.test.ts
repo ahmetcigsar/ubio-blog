@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { looksLike, stripMetadata, svgSize } from '../src/lib/server/image-meta';
 
-const EXIF = { IFD0: { Make: 'Gizli Kamera', Copyright: 'Ahmet' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '41/1 0/1 0/1', GPSLongitudeRef: 'E', GPSLongitude: '29/1 0/1 0/1' } };
+const EXIF = { IFD0: { Make: 'Gizli Kamera', Copyright: 'Gizli Sahip' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '41/1 0/1 0/1', GPSLongitudeRef: 'E', GPSLongitude: '29/1 0/1 0/1' } };
 const photo = () => sharp({ create: { width: 64, height: 48, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 30 } } });
 const pixels = async (data: Uint8Array) => (await sharp(data).raw().toBuffer()).toString('base64');
 const text = (data: Uint8Array) => Buffer.from(data).toString('latin1');
@@ -15,7 +15,7 @@ describe('üstveri temizliği', () => {
     const clean = stripMetadata(original, 'jpg');
     expect(clean.byteLength).toBeLessThan(original.byteLength);
     expect(text(clean)).not.toContain('Gizli Kamera');
-    expect(text(clean)).not.toContain('Ahmet');
+    expect(text(clean)).not.toContain('Gizli Sahip');
     const meta = await sharp(clean).metadata();
     expect(meta.orientation).toBe(6);
     expect(await pixels(clean)).toBe(await pixels(original));
@@ -54,7 +54,7 @@ describe('üstveri temizliği', () => {
     expect(text(original)).toContain('Gizli Kamera');
     const clean = stripMetadata(original, ext);
     expect(text(clean)).not.toContain('Gizli Kamera');
-    expect(text(clean)).not.toContain('Ahmet');
+    expect(text(clean)).not.toContain('Gizli Sahip');
     const meta = await sharp(clean).metadata();
     expect([meta.width, meta.height]).toEqual([64, 48]);
     expect(await pixels(clean)).toBe(await pixels(original));

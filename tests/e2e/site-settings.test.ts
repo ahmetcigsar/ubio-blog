@@ -30,7 +30,7 @@ const query = <T>(sql: string, ...args: unknown[]) => {
 /** Düzen formu menü işaretleriyle gönderilir; işaretsiz sayfa menüden çıkar. */
 const MENU_ON = { intent: 'duzen', menu_posts: 'on', menu_about: 'on', menu_contact: 'on', menu_year: 'on', menu_links: 'on' };
 /** Kimlik formunun zorunlu alanı: ad. */
-const IDENTITY = { intent: 'kimlik', name: 'Ahmet' };
+const IDENTITY = { intent: 'kimlik', name: 'Ada' };
 const OPEN = { intent: 'erisim', siteMode: 'open' };
 const READING = { intent: 'yazilar', postsPerPage: '12', rssCount: '30', rssFull: 'tam' };
 

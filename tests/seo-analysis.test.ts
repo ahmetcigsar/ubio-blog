@@ -4,7 +4,7 @@ import { analyzeSeo, readabilityStats, type SeoInput } from '../src/lib/seo-anal
 import { parseRedirectCsv, suggestTarget } from '../src/lib/seo-rules';
 
 const base: SeoInput = {
-  locale: 'tr', siteName: 'Ahmet', host: 'ahmet.bio', keyword: '', title: 'Sinemaya dair kısa bir not', seoTitle: '', seoDescription: '',
+  locale: 'tr', siteName: 'Ada', host: 'example.com', keyword: '', title: 'Sinemaya dair kısa bir not', seoTitle: '', seoDescription: '',
   excerpt: '', slug: 'sinemaya-dair', path: '/yazilar/sinemaya-dair', body: 'Kısa bir metin. '.repeat(40), tags: ['sinema'], cover: null,
 };
 const ids = (r: ReturnType<typeof analyzeSeo>) => r.groups.flatMap((g) => g.checks.map((c) => c.id));

@@ -1,6 +1,6 @@
 # Ubio Blog: open-source product report
 
-> The project was called `ahmet-bio` when this report was written; it was renamed to Ubio Blog on 15 December 2026.
+> The project had a working name when this report was written; it was renamed to Ubio Blog on 15 December 2026.
 
 Review dated 14 December 2026 (`main`, 9755847). Question: this project will become an open-source product that anyone can set up and use to reflect their own social media persona and personal brand; what should be added or improved, technically and feature-wise?
 
@@ -10,7 +10,7 @@ Priority and effort markers: **P0** before publishing, **P1** in the first relea
 
 Feature-wise, the project is ahead of most similar open-source personal site tools: posts, rated entries, lists, a link-in-bio home page, a newsletter, comments, an SEO module, share cards, passkeys, backups, 231 tests and CI. What is missing is not features but **the ability for someone else to set it up**. As it stands, the project is written for one person, one language and one infrastructure provider:
 
-1. **Hard-wired to one person.** `ahmet.bio` appears 48 times in 31 files; one of them is a security setting fixed at build time (`astro.config.mjs`).
+1. **Hard-wired to one person.** The author's own domain appears 48 times in 31 files; one of them is a security setting fixed at build time (`astro.config.mjs`).
 2. **Dependent on Cloudflare.** Storage, image resizing, email, bot protection and the visitor IP are all tied to Cloudflare. Someone without a Cloudflare account cannot upload images in production and cannot make their first login. The fix is not to rip Cloudflare out but to make it optional: defaults that need no account, and Cloudflare options that can be switched on from the panel.
 3. **Hard-wired to Turkish and Turkey.** The default language is fixed in code, the panel is Turkish only, the time zone is `Europe/Istanbul` in 22 files, and the privacy text is based on KVKK (the Turkish data protection law).
 4. **The repository is not ready to be open source.** There is no license file, no contributing guide and no English documentation; the project has no name of its own.
@@ -24,20 +24,20 @@ The order I recommend: first the blockers in section 2, then the setup experienc
 > **Status (14 December 2026): the first two rows of the table are fixed.**
 > - The origin check now runs in middleware against the runtime `SITE_URL` (`src/lib/server/origin.ts`); Astro's built-in check, which was tied to the domain at build time, has been turned off. No hard-coded domain is left in `astro.config.mjs`: if `SITE_URL` is defined during the build, it is read from there.
 > - In production, if `SITE_URL` is missing or invalid, the server stops at startup with a clear error.
-> - The site's own domain is now written in place of `ahmet.bio` where it appeared in the panel, in email subjects, in the passkey name and in the app manifest.
+> - The site's own domain is now written in place of the author's domain where that appeared in the panel, in email subjects, in the passkey name and in the app manifest.
 > - Tested: built without giving a site domain, then ran in production mode under a different domain. A form coming from the site's own origin and its `www` counterpart was accepted; forms from another site, from a `localhost` origin and those marked `cross-site` got 403.
-> - **Name:** if none is entered, the site's domain is used (`siteName()`); the "Ahmet" default is gone.
-> - **Database and backup:** the default file is `site.db`, backups are `site-<date>.db.gz`. An installation that has a database under the previous name (`ahmet.db`) next to it keeps opening it; backups with the old name are listed.
+> - **Name:** if none is entered, the site's domain is used (`siteName()`); the author's name is no longer the default.
+> - **Database and backup:** the default file is `site.db`, backups are `site-<date>.db.gz`. An installation that has a database under the previous name next to it keeps opening it; backups with the old name are listed.
 > - **Cookies:** the `ab_*` names became `panel_*`. Sessions opened under the old name and the recognised-browser cookie are still read.
 > - **Other:** the browser identifiers in outbound requests and the passkey user ID carry names independent of the project.
-> - **Deliberately left:** the email address in the commit history (rewriting history and force-pushing would be required; the decision is yours), the package name `ahmet-bio` and the repository link on the System page (these will change once a project name is chosen).
+> - **Deliberately left:** the email address in the commit history (rewriting history and force-pushing would be required; the decision is yours), the package name and the repository link on the System page (these will change once a project name is chosen).
 
 | What | Where | Effect | Fix | Effort |
 |---|---|---|---|---|
-| Allowed domains `ahmet.bio` and `www.ahmet.bio` | `astro.config.mjs` (`site`, `security.allowedDomains`) | Fixed at build time. Tested: on another domain, current browsers can submit forms thanks to the `Sec-Fetch-Site` header; clients that do not send this header (access over plain HTTP, old browsers, scripts) get 403 | The value should be read from `SITE_URL`; it must be resolved at runtime for the prebuilt image | S |
-| If `SITE_URL` is missing in production, `https://ahmet.bio` | `env.ts:16` | For someone who forgets the setting, canonical, sitemap and email links point to your site | It should be required in production; if missing, an error at startup | S |
-| If there is no name, "Ahmet" | 18 files (`content.ts:257`, `privacy.ts`, `Links.astro`…) | A new installation opens with the name "Ahmet" | It should be asked during setup (see 3) | S |
-| Database `ahmet.db`, backup `ahmet-<date>.db.gz`, cookie `ab_oturum` | `env.ts`, `Dockerfile`, `backup.ts` | Harmless, but should carry the product name | Change to the new name; keep reading the old name | S |
+| Allowed domains: the author's domain, with and without `www` | `astro.config.mjs` (`site`, `security.allowedDomains`) | Fixed at build time. Tested: on another domain, current browsers can submit forms thanks to the `Sec-Fetch-Site` header; clients that do not send this header (access over plain HTTP, old browsers, scripts) get 403 | The value should be read from `SITE_URL`; it must be resolved at runtime for the prebuilt image | S |
+| If `SITE_URL` is missing in production, the author's domain | `env.ts:16` | For someone who forgets the setting, canonical, sitemap and email links point to your site | It should be required in production; if missing, an error at startup | S |
+| If there is no name, the author's name | 18 files (`content.ts:257`, `privacy.ts`, `Links.astro`…) | A new installation opens with the author's name | It should be asked during setup (see 3) | S |
+| Database and backup file names, cookie `ab_oturum` | `env.ts`, `Dockerfile`, `backup.ts` | Harmless, but they carry the author's name; they should carry the product name | Change to the new name; keep reading the old name | S |
 | The author's email address in the commit history | 83 commits | When the repository becomes public, the address becomes public too | Your decision: squash the history to a single commit or leave it as it is | S |
 
 ### 2.2 Cloudflare: from requirement to option
@@ -90,7 +90,7 @@ When this section is done, the project runs on any VPS with a single container a
 ### 2.4 Repository and license
 
 - **License.** (S) There is no `LICENSE`; a repository without a license legally means "cannot be used". The choice is yours: MIT (the most permissive), AGPL (if you want hosted derivatives to stay open too).
-- **Project name.** (S) The repository, package and image name is `ahmet-bio`. The product should have a name independent of the person.
+- **Project name.** (S) The repository, package and image name contains the author's name. The product should have a name independent of the person.
 - **Documentation.** (M) The README is in Turkish and written like the operating notes of a single site. What is needed: an English README (what it is, screenshots, five-minute setup), separate setup and configuration documents, `CONTRIBUTING`, `SECURITY`, `CHANGELOG`, and issue and PR templates. Code comments can stay in Turkish; if outside contributions are expected, switching to English in new code should be considered.
 - **Third-party terms.** (S) Fonts are OFL, icons are CC0; no problem. TMDB requires every site that uses it to show an attribution notice; this should appear automatically when the source is connected.
 - **Versioning.** (S) The version is `0.0.1`. Tagged releases, a changelog and a promise that "migrations are backward compatible" are needed; the automatic migration at startup and the pre-migration backup already support this.
