@@ -1,5 +1,5 @@
 // Gelen kutusu.
-// GET: ?view=&type=&post=&locale=&topic=&starred=&unanswered=&q=&source= süzgeçli liste (bkz. lib/inbox-filter) · &before=<imleç> sonraki sayfa ·
+// GET: ?view=&type=&post=&locale=&topic=&starred=&unanswered=&q=&source= süzgeçli liste (bkz. lib/inbox-filter) · &before=<imleç> sonraki sayfa · &limit=<n> en çok n öğe ·
 //      &since=<tarih> sayfa açıkken gelenler · ?item=<yorum-1> tek öğe · ?thread=<yorum> konuşma · ?conversation=<mesaj> yazışma ·
 //      ?person=<e-posta> kişi kartı · ?export=<e-posta> KVKK dışa aktarımı (JSON dosyası).
 // POST: { type, id, action, text?, email?, until?, replyId? } tek öğe · { items: [{ type, id }], action, until? } toplu · { action: 'forget', email } KVKK silme.
@@ -43,7 +43,8 @@ export const GET = handler('inbox', ({ url, cookies }) => {
   const now = new Date().toISOString();
   if (p.has('since')) return Response.json({ items: inboxSince(p.get('since') ?? '', filter), counts: inboxCounts(), now });
   if (p.has('q') && !filter.q) return Response.json({ items: [], more: false, cursor: null, counts: inboxCounts(), now });
-  return Response.json({ ...listInbox({ ...filter, before: p.get('before') }), counts: inboxCounts(), now });
+  const limit = Number(p.get('limit'));
+  return Response.json({ ...listInbox({ ...filter, before: p.get('before'), limit: Number.isInteger(limit) && limit > 0 ? limit : undefined }), counts: inboxCounts(), now });
 });
 
 export const POST = handler('inbox', async ({ request }) => {

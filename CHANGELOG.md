@@ -32,6 +32,7 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 ### Changed
 
 - **The panel has a new layout.** The menu stands on a grey frame and the page is one white sheet beside it, without shadows, gradients or a dark side menu. Search, New, notifications, "Open site" and your account are at the top and bottom of the menu, so pages start higher. The menu shows daily work first and keeps the settings in one group that opens when you need it.
+- **The bell shows what came in, not only how much.** It lists the latest five comments and messages with the name, the first line and the time, and opens the one you click. System warnings such as a failed backup have their own section, and the number on the bell counts only those. On a phone it opens from the bottom.
 - **Each page has one main button, in black** (white in the dark theme). Blue now only means selected, turned on or a link.
 - **Overview fits on one screen:** the draft to continue and what is waiting on the left, views, most read posts and visitors on the right.
 - **Lists have one row of controls:** status tabs, search, one Filters button and the view. Posts, Categories and Tags are tabs of the same page.

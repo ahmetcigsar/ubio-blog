@@ -82,7 +82,7 @@ const NAV_ROW = 'group flex h-8 cursor-pointer items-center gap-2.5 rounded-md p
 const mode = siteMode();
 const maintenance = mode === 'maintenance';
 const onMaintenancePage = Astro.url.pathname.replace(/\/$/, '') === '/admin/modules/maintenance';
-const alerts = adminAlerts(inbox);
+const alerts = adminAlerts();
 // Hesap menüsü: ad, profil görseli (en küçük kopya) ve açık oturum sayısı.
 const avatarRow = getAvatar();
 const account = {

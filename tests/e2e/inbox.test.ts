@@ -37,6 +37,14 @@ describe('gelen kutusu', () => {
     expect(spam).toMatchObject({ status: 'spam', spamReason: 'word' });
   });
 
+  it('zildeki son gelenler: spam dışında en yeni öğeler, istenen sayıda', async () => {
+    const all = await get<List>('/api/admin/inbox?view=all');
+    const latest = await get<List>('/api/admin/inbox?view=all&limit=1');
+    expect(latest.items.map((i) => i.key)).toEqual([all.items[0]!.key]);
+    expect(latest.items[0]!.status).not.toBe('spam');
+    expect((await get<List>('/api/admin/inbox?view=all&limit=x')).items).toHaveLength(all.items.length);
+  });
+
   it('toplu işlem ve "yanıt gerekmez"', async () => {
     const list = await get<List>('/api/admin/inbox');
     const msg = list.items.find((i) => i.body === 'Merhaba, bir sorum olacak.')!;
