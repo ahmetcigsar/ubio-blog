@@ -6,11 +6,14 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
-## Unreleased
+## 2.2.0 - 2026-12-24
+
+Writing and running the site are both redesigned: posts look in the editor the way they do on the site, and the panel has a calmer layout that works as well on a phone as on a computer. There is a magazine theme, a sign-in page you can make your own, and a second step with an authenticator app. Existing installations keep their addresses, content and settings.
 
 ### Upgrade notes
 
 - **The database is changed when the update starts** (migration 0053); a copy is taken first, as always.
+- **Blocks placed on IPv6 visitors have to be placed again.** A visitor on IPv6 is now recognised by network instead of by single address, so blocks from before this update no longer match.
 
 ### Added
 
@@ -65,10 +68,10 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ### Security
 
-- **Updated packages** with security fixes: `nodemailer` (a crafted address could send an email to another mailbox) and `sanitize-html` (a crafted link could stop the server). The other packages are updated to their latest compatible versions.
+- **Updated packages** with security fixes: `nodemailer` (a crafted address could send an email to another mailbox) and `sanitize-html` (a crafted link could stop the server). `domutils`, which comes with Astro, is updated too. The other packages are updated to their latest compatible versions.
 - **Webmention:** a page made to be slow to read can no longer stop the server. This applied only with the Webmention module on.
 - **Password attempts** for the site, a page or a download are counted in the database, like sign-in, and cannot be reset by flooding the site with requests. Newsletter clicks are counted once per network on IPv6.
-- **Reader ratings and blocked commenters:** on IPv6 a visitor is now recognised by network, not by single address, so changing the address no longer gives another vote or lifts a block. Blocks placed on IPv6 visitors before this update have to be placed again.
+- **Reader ratings and blocked commenters:** on IPv6 a visitor is now recognised by network, not by single address, so changing the address no longer gives another vote or lifts a block.
 
 ## 2.1.0 - 2026-12-22
 
