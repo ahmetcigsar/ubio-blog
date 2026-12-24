@@ -114,7 +114,7 @@ describe('yapay zekâ trafiği', () => {
 
 describe('analyzeSeo: GEO denetimleri', () => {
   const base: SeoInput = {
-    locale: 'tr', siteName: 'Ahmet', host: 'ahmet.bio', keyword: '', title: 'Bir yazı', seoTitle: '', seoDescription: '',
+    locale: 'tr', siteName: 'Ada', host: 'example.com', keyword: '', title: 'Bir yazı', seoTitle: '', seoDescription: '',
     excerpt: '', slug: 'bir-yazi', path: '/yazilar/bir-yazi', body: 'Kısa bir metin. '.repeat(120), tags: [], cover: null,
   };
   const geo = (i: SeoInput) => Object.fromEntries(analyzeSeo(i).groups.find((g) => g.id === 'geo')!.checks.map((c) => [c.id, c.status]));

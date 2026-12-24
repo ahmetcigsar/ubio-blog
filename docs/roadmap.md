@@ -31,7 +31,7 @@ The project is far more mature than a personal site needs to be, in terms of fea
 - **Panel:** auto-saving editor, calendar, trash, version history, ⌘K, inbox, SEO module (at Rank Math level), Search Console, IndexNow, backups, activity log, passkeys.
 - **Quality:** 155 unit tests pass, `astro check` reports 0 errors. The JS sent to the visitor is about 3 KB (gzip). The accessibility basics (skip link, focus rings, reduced motion) are in place.
 
-**Notable gap:** this application is not yet live at ahmet.bio. The page that is live is a different version; its security headers are different and its last modified date is October. The local database also contains test content.
+**Notable gap:** this application is not live yet. The page at the site's own domain is a different version; its security headers are different and its last modified date is October. The local database also contains test content.
 
 **Main conclusion:** before adding new features, three things add more value:
 
@@ -199,7 +199,7 @@ Today the home page says "what I write, watch, read, listen to". On a bio site, 
 
 - **Plural forms.** In English, "1 entries" and "1 posts" appear. `Media.astro:87,93`, `Posts.astro:62`, `Lists.astro:38`, `List.astro:33,47`, `Tags.astro:28`, `Stats.astro:67`, `SocialList.astro:23` should be converted to ICU plural format; `searchCount` is already in this format. It will be added from the panel, and the plural rules are also needed for languages with complex plurals. (P1, S)
 - **Right-to-left languages.** About 14 CSS properties use physical direction (left/right). This is only needed if a right-to-left language will be added. (P3, S)
-- **Small items:** unformatted numbers (`Home.astro:87`, `Year.astro:49`), the hard-coded "Ahmet" in `Links.astro:19`, and the Turkish-only 413/410 texts (`middleware.ts:78,104`).
+- **Small items:** unformatted numbers (`Home.astro:87`, `Year.astro:49`), the hard-coded name in `Links.astro:19`, and the Turkish-only 413/410 texts (`middleware.ts:78,104`).
 
 ---
 

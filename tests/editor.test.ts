@@ -318,9 +318,9 @@ describe('yayın öncesi metin denetimleri', async () => {
     expect(emptyHeadings('## Dolu\n\n## \n\nmetin\n###')).toEqual([9, 20]);
   });
   it('yönlendirilen bağlantıyı yeni adresle değiştirir (bağlantı ve kart satırı)', () => {
-    const v = '[eski](/yazilar/eski) ve [çapalı](/yazilar/eski#b) ama /yazilar/eskisi değil\n\nhttps://ahmet.bio/yazilar/eski\n\n[tam](https://ahmet.bio/yazilar/eski)';
-    expect(replaceLinkTarget(v, '/yazilar/eski', '/yazilar/yeni', 'https://ahmet.bio')).toBe(
-      '[eski](/yazilar/yeni) ve [çapalı](/yazilar/yeni#b) ama /yazilar/eskisi değil\n\nhttps://ahmet.bio/yazilar/yeni\n\n[tam](https://ahmet.bio/yazilar/yeni)',
+    const v = '[eski](/yazilar/eski) ve [çapalı](/yazilar/eski#b) ama /yazilar/eskisi değil\n\nhttps://example.com/yazilar/eski\n\n[tam](https://example.com/yazilar/eski)';
+    expect(replaceLinkTarget(v, '/yazilar/eski', '/yazilar/yeni', 'https://example.com')).toBe(
+      '[eski](/yazilar/yeni) ve [çapalı](/yazilar/yeni#b) ama /yazilar/eskisi değil\n\nhttps://example.com/yazilar/yeni\n\n[tam](https://example.com/yazilar/yeni)',
     );
   });
   it('imlecin paragrafını bulur', () => {

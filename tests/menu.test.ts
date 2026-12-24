@@ -8,10 +8,10 @@ describe('menü', () => {
       .toEqual(['https://ornek.com', 'https://ornek.com/cv?a=1', 'mailto:ad@ornek.com', 'https://x.com/a', '/yazilar', 'localhost', 'javascript:alert(1)', '']);
     expect(['Https://Ornek.com/A', '//ornek.com', 'https://ornek.com/a b', 'www.ornek.com/a b', 'my_site.ornek.com', 'xn--a.xn--p1ai'].map((u) => tidyUrl(u)))
       .toEqual(['https://Ornek.com/A', 'https://ornek.com', 'https://ornek.com/a%20b', 'https://www.ornek.com/a%20b', 'https://my_site.ornek.com', 'https://xn--a.xn--p1ai']);
-    expect(tidyUrl('https://ahmet.bio/yazilar#son', 'ahmet.bio')).toBe('/yazilar#son');
-    expect(tidyUrl('ahmet.bio/cv', 'ahmet.bio')).toBe('/cv');
+    expect(tidyUrl('https://example.com/yazilar#son', 'example.com')).toBe('/yazilar#son');
+    expect(tidyUrl('example.com/cv', 'example.com')).toBe('/cv');
     // Site adresinin ardına eklenen // dış adrese dönüşmez: kayıtta reddedilir.
-    expect(parseMenuLinks(JSON.stringify([{ label: 'x', url: tidyUrl('https://ahmet.bio//kotu.test', 'ahmet.bio') }]), 'tr')).toEqual({ links: [], bad: true });
+    expect(parseMenuLinks(JSON.stringify([{ label: 'x', url: tidyUrl('https://example.com//kotu.test', 'example.com') }]), 'tr')).toEqual({ links: [], bad: true });
   });
 
   it('eski kayıtlar okunur; boş satır atılır, eksik ya da tehlikeli bağlantı bildirilir', () => {

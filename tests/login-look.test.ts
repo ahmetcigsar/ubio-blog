@@ -56,11 +56,11 @@ describe('giriş sayfasının görünümü', () => {
 
 describe('el yazısı', () => {
   it('Latin harfleri ve aksanlar tek çizgiyle yazılır', () => {
-    for (const name of ['Ahmet', 'Çiğdem', 'IŞIL', 'Öykü Ünal', 'José', 'Bjørn', 'Weiß', "O'Neil"]) expect(signature(name)?.line, name).toMatch(/^M[-\d. ]+C[-\d. C]+$/);
+    for (const name of ['Agatha', 'Çiğdem', 'IŞIL', 'Öykü Ünal', 'José', 'Bjørn', 'Weiß', "O'Neil"]) expect(signature(name)?.line, name).toMatch(/^M[-\d. ]+C[-\d. C]+$/);
     // Noktasız ı'nın noktası yoktur, i'ninki vardır.
     expect(signature('ı')!.marks).toBe('');
     expect(signature('i')!.marks).not.toBe('');
-    expect(signature('ahmet')!.width).toBeGreaterThan(signature('ali')!.width);
+    expect(signature('agatha')!.width).toBeGreaterThan(signature('ali')!.width);
   });
   it('yazılamayan ad null döner', () => {
     for (const name of ['', '  ', '太郎', 'Иван', 'محمد', 'a1', 'a<b']) expect(signature(name), name).toBeNull();

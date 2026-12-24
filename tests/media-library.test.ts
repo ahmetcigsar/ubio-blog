@@ -67,7 +67,7 @@ describe('görseli değiştir: sürümlü dosya adları', async () => {
 
   it('bülten, metinde eski adresiyle duran görselin şimdiki dosyasını kullanır', () => {
     db.insert(schema.images).values({ id: 'surumluGrsl1', originalKey: 'originals/surumluGrsl1-v2.png', width: 800, height: 600, variants: [], alt: null }).run();
-    const html = letterHtml('![Fincan](https://ahmet.bio/originals/surumluGrsl1.png)');
+    const html = letterHtml('![Fincan](https://example.com/originals/surumluGrsl1.png)');
     const now = imageUrl(db.select().from(schema.images).all().find((r) => r.id === 'surumluGrsl1')!, 1600);
     expect(now).toContain('surumluGrsl1-v2.png');
     expect(html).toContain('surumluGrsl1-v2.png');

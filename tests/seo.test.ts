@@ -8,13 +8,13 @@ import { robotsAllows } from '../src/lib/seo-rules';
 
 describe('renderTitle', () => {
   it('değişkenleri ve ayracı doldurur', () => {
-    expect(renderTitle('%title% %sep% %site%', { title: 'Stalker', site: 'Ahmet' }, '—')).toBe('Stalker — Ahmet');
+    expect(renderTitle('%title% %sep% %site%', { title: 'Stalker', site: 'Ada' }, '—')).toBe('Stalker — Ada');
   });
   it('boş kalan parçanın ayracını ve boş parantezi siler', () => {
-    expect(renderTitle('%title% (%year%) %sep% %category% %sep% %site%', { title: 'Stalker', year: null, category: '', site: 'Ahmet' }, '|')).toBe('Stalker | Ahmet');
+    expect(renderTitle('%title% (%year%) %sep% %category% %sep% %site%', { title: 'Stalker', year: null, category: '', site: 'Ada' }, '|')).toBe('Stalker | Ada');
   });
   it('yılı olan kayıtta parantezi korur', () => {
-    expect(renderTitle('%title% (%year%) %sep% %site%', { title: 'Paris, Texas', year: 1984, site: 'Ahmet' }, '·')).toBe('Paris, Texas (1984) · Ahmet');
+    expect(renderTitle('%title% (%year%) %sep% %site%', { title: 'Paris, Texas', year: 1984, site: 'Ada' }, '·')).toBe('Paris, Texas (1984) · Ada');
   });
   it('bilinmeyen değişkeni boş sayar', () => {
     expect(renderTitle('%title% %sep% %yok%', { title: 'A' }, '—')).toBe('A');
@@ -52,7 +52,7 @@ describe('robotsBlocksAll', () => {
 describe('cleanPath (yönlendirme kaynağı)', () => {
   it.each([
     ['eski-adres/', '/eski-adres'],
-    ['https://ahmet.bio/eski?x=1#a', '/eski'],
+    ['https://example.com/eski?x=1#a', '/eski'],
     ['/eski/*', '/eski/*'],
     ['/es*ki/*', '/eski/*'],
     ['/es*ki', '/eski'],
@@ -96,7 +96,7 @@ describe('foldQuery (Türkçe kelime eşleşmesi)', () => {
     ['İstanbul', 'istanbul'],
     ['ISTANBUL', 'istanbul'],
     ['ışıklar  sönmeden', 'işiklar sönmeden'],
-    ['Ahmet’in', "ahmet'in"],
+    ['Elif’in', "elif'in"],
   ])('%s ≡ %s', (a, b) => {
     expect(foldQuery(a)).toBe(foldQuery(b));
   });
@@ -111,7 +111,7 @@ describe('checkJsonLd (yapılandırılmış veri)', async () => {
   const html = (o: unknown) => `<script type="application/ld+json">${typeof o === 'string' ? o : JSON.stringify(o)}</script>`;
   it('eksiksiz yazı ve kırıntı yolunda sorun bulmaz', () => {
     const page = html({ '@context': 'https://schema.org', '@graph': [
-      { '@type': 'BlogPosting', headline: 'Başlık', image: 'https://x/y.jpg', datePublished: '2026-01-01', author: { '@type': 'Person', name: 'Ahmet' } },
+      { '@type': 'BlogPosting', headline: 'Başlık', image: 'https://x/y.jpg', datePublished: '2026-01-01', author: { '@type': 'Person', name: 'Ada' } },
       { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Ana sayfa', item: 'https://x/' }, { '@type': 'ListItem', position: 2, name: 'Yazı' }] },
     ] });
     expect(checkJsonLd(extractJsonLd(page))).toEqual([]);

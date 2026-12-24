@@ -15,7 +15,7 @@ export type LoginScheme = (typeof LOGIN_SCHEMES)[number];
 /** Kartın üstündeki kimlik: alan adı, site adı, simge ve ad, profil görseli ve ad. */
 export const LOGIN_BRANDS = ['host', 'name', 'icon', 'avatar'] as const;
 export type LoginBrand = (typeof LOGIN_BRANDS)[number];
-/** İlk adımın başlığı: "Yönetime giriş", saate göre selamlama ("Günaydın, Ahmet") ya da `title`. */
+/** İlk adımın başlığı: "Yönetime giriş", saate göre selamlama ("Günaydın, Ada") ya da `title`. */
 export const LOGIN_HEADINGS = ['default', 'greet', 'own'] as const;
 export type LoginHeading = (typeof LOGIN_HEADINGS)[number];
 export const LOGIN_CORNERS = ['round', 'soft', 'square'] as const;
