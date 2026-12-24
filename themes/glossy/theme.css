@@ -1,0 +1,144 @@
+/* Glossy: a magazine. The top of the home page is a cover printed in the accent colour: the name of the site is the
+   nameplate, the lead story is the cover photo and the newest posts are the cover lines. Everything after it is quiet:
+   white pages, one large feature, contents pages on tinted paper. */
+
+/* Gloock by the Gloock Project Authors (OFL, see LICENSE). The ranges do not overlap, so most pages load one file. */
+@font-face { font-family: 'Gloock'; font-display: swap; src: url('fonts/gloock-latin-ext.woff2') format('woff2'); unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Gloock'; font-display: swap; src: url('fonts/gloock-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+:root {
+  --display: 'Gloock', var(--font);
+  --paper: var(--tile-2);
+}
+body {
+  /* The cover follows the accent colour the owner picks in the panel, which arrives as the page's --c; in the dark it is
+     a deep print of the same colour. */
+  --cover: light-dark(var(--c), color-mix(in oklab, var(--c) 34%, #000));
+  --cover-ink: light-dark(var(--on-c), var(--ink));
+  --cover-line: color-mix(in srgb, var(--cover-ink) 34%, transparent);
+}
+
+@supports (color: oklch(from red l c h)) { body { --cover: light-dark(var(--c), oklch(from var(--c) 0.35 min(c, 0.085) h)); } }
+
+/* ---------- Everywhere ---------- */
+body::before, .tile::after { display: none; } /* the glow at the top and the light that follows the pointer */
+a.tile:hover, .tile:has(.card-link:hover) { translate: none; }
+/* The display face has one weight and carries headings only; a face the owner picks in the panel comes first. */
+:is(h1, .h1, .page-head h1, .post-head h1, .lead h2, .sec-h, .home .me-name, .home .y-num) { font-family: var(--f-head, var(--display)); font-weight: var(--w-head, 400); font-stretch: 100%; letter-spacing: -0.025em; line-height: 1; }
+:is(.sec-h, .tile-h, .post-card h3, .review-card h3, .prose h2, .prose h3) { font-family: var(--f-sub, var(--display)); font-weight: var(--w-sub, 400); font-stretch: 100%; letter-spacing: -0.012em; }
+
+.site-head { padding-top: 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.site-head .head-bar { border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; padding-inline: 0; }
+:is(.brand, .site-foot .foot-id .brand) { font-family: var(--f-brand, var(--display)); font-weight: var(--w-brand, 400); font-size: calc(1.35rem * var(--k-brand, 1)); }
+
+/* ---------- Cover ---------- */
+/* The parts on the cover read the same variables as everywhere else, only with the cover's own ink. */
+body:has(.home) .site-head,
+.home-block:is([data-block='profile'], [data-block='lead'], [data-block='lead'] + [data-block='posts']) {
+  --bg: var(--cover); --tile: transparent; --tile-2: color-mix(in srgb, var(--cover-ink) 12%, transparent); --raised: var(--tile-2);
+  --ink: var(--cover-ink); --ink-2: var(--cover-ink); --ink-3: var(--cover-ink);
+  --line: var(--cover-line); --line-2: var(--cover-line); --c: var(--cover-ink);
+  color: var(--cover-ink);
+}
+body:has(.home) .site-head { background: var(--cover); border-color: transparent; }
+body:has(.home) .nav-list li { --c: var(--cover-ink); }
+body:has(.home) .site-head .mark i { background: currentColor; }
+/* The nameplate already says the name: the menu bar shows it again once the page is scrolled. */
+body:has(.home [data-block='profile']) .site-head:not(.stuck) .brand { gap: 0; min-width: 2.75rem; font-size: 0; }
+
+.home.home { isolation: isolate; margin-top: 0; row-gap: clamp(2.75rem, 5vw, 4.5rem); }
+.home::before { content: ''; z-index: -1; grid-column: 1 / -1; grid-row: 1 / span 2; margin-inline: calc(50% - 50vw); background: var(--cover); }
+.home:has([data-block='lead'] + [data-block='posts'])::before { grid-row-end: span 3; }
+.home-block[data-block='profile'] { grid-column: 1 / -1; grid-row: 1; padding-top: clamp(0.75rem, 2vw, 1.5rem); margin-bottom: calc(clamp(1rem, 2vw, 1.75rem) - clamp(2.75rem, 5vw, 4.5rem)); }
+.home-block[data-block='lead'] { grid-column: 1 / -1; grid-row: 2; }
+.home-block[data-block='lead'] + [data-block='posts'] { grid-column: 1 / -1; grid-row: 3; margin-top: -1.5rem; }
+.home-block:is([data-block='lead']:not(:has(+ [data-block='posts'])), [data-block='lead'] + [data-block='posts']) { padding-bottom: clamp(1.75rem, 3.5vw, 3rem); }
+
+/* Nameplate */
+.home-block > .tile.me { display: grid; grid-template: none / minmax(0, 1fr); grid-template-areas: 'name' 'job' 'tag' 'actions'; align-items: end; justify-items: start; gap: 0.75rem 2rem; padding: 0; border: 0; background: none; overflow: visible; text-align: start; }
+.home-block > .tile.me::before { display: none; }
+.home .me .avatar { display: none; }
+.home .me .me-name { margin: 0; font-size: calc(clamp(4rem, 19cqi, 15.5rem) * var(--k-head, 1)); line-height: 0.88; letter-spacing: -0.03em; padding-bottom: 0.1em; margin-inline-start: -0.03em; }
+.home .me :is(.me-job, .me-tag, .me-actions) { margin: 0; }
+.home .me .me-tag { max-width: 44ch; font-size: calc(1.15rem * var(--k-body, 1)); }
+.home .me .me-social { display: none; }
+
+@media (width >= 40rem) { .home-block > .tile.me { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name name' 'job job' 'tag actions'; } }
+
+/* Cover photo, with the headline cut into its corner */
+.home-block > .lead { min-height: 0; border: 0; border-radius: 0; background: none; color: var(--ink); overflow: visible; justify-content: start; }
+.home-block > .lead::before { display: none; }
+.home-block .lead .lead-art { position: static; display: block; overflow: clip; aspect-ratio: 16 / 9; width: 100%; max-height: max(18rem, 46svh); }
+.home-block .lead .lead-txt { position: relative; max-width: none; padding: 0; gap: 0.75rem; }
+.home-block .lead.has-art .lead-txt { margin-block-start: -3.4rem; margin-inline-end: 12%; padding-block-start: 1.4rem; padding-inline-end: 1.5rem; background: var(--cover); }
+.home-block .lead h2 { font-size: calc(clamp(2.2rem, 7.6cqi, 4.4rem) * var(--k-head, 1)); letter-spacing: -0.03em; padding-bottom: 0.08em; }
+.home-block .lead.has-art :is(.lead-ex, .lead-meta) { color: var(--ink-2); }
+.home-block .lead .go { display: none; }
+
+/* Lists: cover lines and contents pages */
+.home-block > .blog.tile { padding: 0; border: 0; background: none; overflow: visible; }
+.home-block .blog .tile-h { font-size: calc(clamp(1.6rem, 2.6vw, 2.2rem) * var(--k-sub, 1)); margin-bottom: 0.5rem; }
+.home-block .blog .rows { grid-auto-rows: auto; align-content: start; }
+.home-block .blog .rows > li:first-child { border-top: 1px solid var(--line-2); }
+.home-block .blog .rows > li + li { border-color: var(--line-2); }
+.home-block .blog .rows a { margin: 0; padding: 1.05rem 0; border-radius: 0; background: none; align-items: baseline; }
+.rows.rows .r-t { font-family: var(--f-sub, var(--display)); font-weight: var(--w-sub, 400); font-size: calc(1.25rem * var(--k-sub, 1)); letter-spacing: -0.01em; }
+.home-block .blog .rows.rows .r-t { font-size: calc(clamp(1.3rem, 1.9vw, 1.6rem) * var(--k-sub, 1)); line-height: 1.12; text-wrap: balance; }
+.home-block .blog .rows a:hover .r-t { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+
+/* ---------- Inside pages ---------- */
+/* Contents pages: half-width lists stand on tinted paper that runs to both edges of the screen. */
+.home-block[data-block='topic'] :is(.sec-h, .tile-h) { text-transform: capitalize; } /* tags are stored in lower case */
+.home-block[data-block='topic'][data-size='half'] { position: relative; padding-block: clamp(2rem, 4vw, 3.25rem); }
+/* The distance from the content to the edge of the screen: exact, so the page never scrolls sideways. */
+.home-block[data-block='topic'][data-size='half']::before { --edge: calc(-1 * max(var(--gutter), (100vw - var(--max)) / 2)); content: ''; position: absolute; z-index: -1; inset-block: 0; inset-inline: var(--edge); background: var(--paper); }
+@media (width >= 40rem) {
+  .home-block[data-size='half']:has(+ [data-block='topic'][data-size='half'])::before { inset-inline-end: calc(-1 * var(--gap) - 1px); }
+  .home-block[data-size='half'] + [data-block='topic'][data-size='half']::before { inset-inline-start: 0; }
+}
+
+@media (width < 40rem) { .home-block[data-size='half'] + [data-block='topic'][data-size='half'] { margin-top: calc(-1 * clamp(2.75rem, 5vw, 4.5rem)); } } /* one sheet, not two */
+
+/* Pictures without a frame, headlines below them */
+.home-section { gap: 1.25rem; margin: 0; }
+.home-section .sec-h { font-size: calc(clamp(2.2rem, 4.6vw, 3.6rem) * var(--k-sub, 1)); }
+.post-card.tile { border: 0; background: none; gap: 1rem; overflow: visible; }
+.post-card .pc-art { aspect-ratio: 4 / 5; }
+.post-card.tile > .pc-txt { padding: 0; min-width: 0; }
+.post-card:has(.card-link:hover) h3 { color: var(--c); }
+/* A post without a picture is a page of type. */
+.post-card.tile:not(:has(.pc-art)) { background: var(--paper); padding: var(--pad); justify-content: end; min-height: 13rem; }
+.post-card.tile:not(:has(.pc-art)) > .pc-txt { flex: none; }
+.post-card.tile:not(:has(.pc-art)) h3 { font-size: calc(clamp(1.5rem, 9cqi, 2.1rem) * var(--k-sub, 1)); line-height: 1.06; }
+
+/* The feature spread: the first story takes half the page, the others stand beside it. */
+@container home-block (width >= 52rem) {
+  [data-block='topic'] .post-cards:has(> :nth-child(3)) { grid-template-columns: 2fr 1fr 1fr; }
+  [data-block='topic'] .post-cards:has(> :nth-child(3)) > :first-child { grid-row: 1 / span 2; }
+  [data-block='topic'] .post-cards:has(> :nth-child(3)) > :first-child .pc-art { flex: 1 1 22rem; aspect-ratio: auto; position: relative; }
+  [data-block='topic'] .post-cards:has(> :nth-child(3)) > :first-child .pc-art img { position: absolute; inset: 0; }
+  [data-block='topic'] .post-cards:has(> :nth-child(3)) > :first-child h3 { font-size: calc(clamp(2rem, 8cqi, 3.2rem) * var(--k-sub, 1)); line-height: 1.02; }
+  [data-block='topic'] .post-cards:has(> :nth-child(3)) > :first-child .pc-txt { flex: none; }
+  [data-block='topic'] .post-cards:has(> :nth-child(3):last-child) { grid-template-columns: 2fr 1fr; }
+  [data-block='topic'] .post-cards > :nth-child(4):last-child { grid-column: 2 / -1; }
+  [data-block='topic'] .post-cards > :nth-child(4):last-child .pc-art { aspect-ratio: 2 / 1; }
+  [data-block='topic'] .post-cards > :not(:first-child):not(:nth-child(4):last-child) .pc-art { aspect-ratio: 4 / 3; }
+  [data-block='topic'] .post-cards > :not(:first-child) .pc-ex { display: none; }
+}
+
+/* Back page */
+.home-block > .year.tile { border: 0; background: var(--cover); color: var(--cover-ink); --ink: var(--cover-ink); --ink-2: var(--cover-ink); --ink-3: var(--cover-ink); --c: var(--cover-ink); --line: var(--cover-line); }
+.home-block > .year.tile .go { background: var(--cover-ink); color: var(--cover); box-shadow: none; }
+.home-block > .social.tile { border: 0; padding: 0; background: none; overflow: visible; }
+
+@media (width >= 64rem) {
+  .home:has([data-block='lead'] + [data-block='posts'])::before { grid-row-end: span 2; }
+  .home-block[data-block='lead']:has(+ [data-block='posts']) { grid-column: 1 / span 8; padding-bottom: clamp(1.75rem, 3.5vw, 3rem); }
+  .home-block[data-block='lead'] + [data-block='posts'] { grid-column: 9 / -1; grid-row: 2; margin-top: 0; }
+}
+
+/* ---------- Posts ---------- */
+.prose > p:first-of-type::first-letter { font-family: var(--f-head, var(--display)); font-size: 4.6em; line-height: 0.78; float: inline-start; padding-block-start: 0.06em; margin-inline-end: 0.08em; color: var(--c); }
+.prose > blockquote { font-family: var(--f-sub, var(--display)); font-size: calc(1.4em * var(--k-sub, 1)); line-height: 1.25; }
+/* White fields: tinted paper is for reading. */
+.field :is(input:not([type='checkbox'], [type='radio']), textarea, select), .search-field { background: var(--tile); border-color: var(--line-2); }

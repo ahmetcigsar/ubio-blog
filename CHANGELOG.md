@@ -14,6 +14,7 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 ### Added
 
+- **Glossy, a magazine theme** (`themes/glossy`): the home page opens with a cover in your accent colour, with the name of the site as its nameplate, followed by a feature spread and lists on tinted paper.
 - **A new writing area.** Posts, pages, newsletters and the other long texts now look in the editor the way they do on the site while you type. The Markdown marks appear only on the line you are on, and the text is still saved as plain Markdown. ⌘⌥M shows the source. Select text for a small format bar.
 - **Blocks you can handle.** Drag a block by its handle or move it with the keyboard, duplicate it or turn it into another kind. Edit tables cell by cell, set the width, alt text and caption of an image where it stands, and choose the language of a code block from a list.
 - **Task lists and sections that open and close,** in posts, pages, themes, RSS and newsletters. Buttons, until now only in newsletters, work in posts and pages too.

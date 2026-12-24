@@ -14,13 +14,14 @@ Themes are managed under **Appearance → Theme → Themes**. An uploaded theme 
 
 In a copy of this repository, `pnpm theme:pack themes/poster` writes the ZIP to `dist-themes`.
 
-Three complete examples are in the repository:
+Four complete examples are in the repository:
 
 | Theme | What it shows |
 |---|---|
 | [`themes/poster`](../themes/poster) | Flat section colours, no borders or shadows, wide heavy headings |
 | [`themes/deck`](../themes/deck) | Matte panels, condensed headings, buttons that press down |
 | [`themes/gazette`](../themes/gazette) | A news front page: its own home page layout, rules instead of tiles |
+| [`themes/glossy`](../themes/glossy) | A magazine: a cover in the accent colour, a feature spread, and a font of its own |
 
 ## What is in the package
 
