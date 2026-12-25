@@ -4,6 +4,9 @@
 // abonelik formu, RSS). Hesaplar (simgeler) sırasıyla en üstte toplanır.
 import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
+import type { LinkItem } from '../lib/theme-views';
+import { profileData } from '../lib/server/theme-data';
 import Arrow from '../components/Arrow.astro';
 import Picture from '../components/Picture.astro';
 import SocialList from '../components/SocialList.astro';
@@ -15,7 +18,7 @@ import { toInputDate } from '../lib/format';
 import { isLinkRow, listLinkPage, listPosts, getAvatar, siteIdentity } from '../lib/server/content';
 import { describeLink, isNewLink, isSocial, compact, linkAttrs, linkUrl, RSS_ICON } from '../lib/social';
 import { profileLd } from '../lib/server/seo';
-import { imagesById, type ImageRow } from '../lib/server/images';
+import { imagesById } from '../lib/server/images';
 import { linkPageOptions } from '../lib/server/links';
 import { embedOf } from '../lib/server/markdown';
 import { newsletterOn } from '../lib/server/newsletter';
@@ -34,23 +37,7 @@ const socials = described.flatMap(({ s }) => (s && isSocial(s) ? [s] : []));
 const total = socials.reduce((n, x) => n + (x.followers ?? 0), 0);
 const options = linkPageOptions();
 
-interface Row {
-  type: 'row';
-  cls: string;
-  href: string;
-  attrs?: Record<string, string | undefined>;
-  title: string;
-  note?: string | null;
-  image?: ImageRow | null;
-  /** Görsel yoksa çizilen simge: gezinme simgesinin adı, bir marka simgesinin yolu ya da bölümün renk noktası. */
-  nav?: 'posts' | 'contact';
-  icon?: string;
-  featured?: boolean;
-  isNew?: boolean;
-}
-type Item = Row | { type: 'heading'; title: string } | { type: 'subscribe' } | { type: 'embed'; kind: 'video' | 'audio'; src: string; service: string; url: string; thumb?: string; height?: number; title: string; label: string; id: number };
-
-const items: Item[] = described.flatMap(({ row, s }): Item[] => {
+const items: LinkItem[] = described.flatMap(({ row, s }): LinkItem[] => {
   const label = localized(row, 'label', locale) || row.label;
   if (s) {
     // Hesaplar yukarıdaki simgelerdedir; düğmeler burada satır olur.
@@ -82,8 +69,10 @@ const items: Item[] = described.flatMap(({ row, s }): Item[] => {
 });
 const custom = pageSeo('links', Astro.locals.locale);
 const self = path(locale, 'links');
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Links.astro', { eager: true });
 ---
-<Base title={custom.title ?? d.nav.links} description={custom.description ?? d.sectionIntro.links} noindex={custom.noindex} current="links" jsonLd={profileLd(locale, [{ name: d.nav.links, path: self }])}>
+<Base {parts} view="links" data={() => ({ profile: profileData(locale), socials, followers: total, items, share: options.share ? env.siteUrl + self : null, vcard: options.vcard ? '/contact.vcf' : null })} title={custom.title ?? d.nav.links} description={custom.description ?? d.sectionIntro.links} noindex={custom.noindex} current="links" jsonLd={profileLd(locale, [{ name: d.nav.links, path: self }])}>
   <div class="wrap bio" data-src="links">
     <div class="avatar rise">{avatar ? <Picture image={avatar} alt="" eager sizes="7rem" /> : <span aria-hidden="true">{[...name][0]}</span>}</div>
     <h1 class="rise" style="--i:1">{name}</h1>

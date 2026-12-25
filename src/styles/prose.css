@@ -1,0 +1,143 @@
+/* Markdown metninin görünümü (.prose): başlıklar, alıntı, not kutuları, kod, tablo, galeri, oynatıcılar ve büyütülmüş görsel.
+   Sitenin kendi görünümünde global.css'ten sonra yüklenir (site.css); kod teması isterse tek başına kullanır (theme.json →
+   siteCss: "prose"). Yalnızca tokens.css'teki değişkenlere dayanır. */
+/* ============ Yazı metni ============ */
+.prose { font-size: calc(clamp(1.08rem, 0.6vw + 0.92rem, 1.2rem) * var(--k-body, 1)); line-height: 1.75; max-width: var(--measure); color: color-mix(in srgb, var(--ink) 90%, transparent); }
+.prose > * + * { margin-top: 1.25em; }
+/* Uzun adresler ve geniş tablolar karonun dışına taşıp kesilmesin: metin kırılır, tablo kendi içinde kayar. */
+.prose { overflow-wrap: break-word; }
+.prose table { display: block; width: max-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 0.92em; line-height: 1.5; }
+.prose :is(th, td) { padding: 0.55em 0.85em; border: 1px solid var(--line-2); text-align: start; vertical-align: top; }
+.prose :is(th, td)[align='left'] { text-align: left; }
+.prose :is(th, td)[align='center'] { text-align: center; }
+.prose :is(th, td)[align='right'] { text-align: right; }
+.prose th { background: var(--tile-2); color: var(--ink); font-weight: 700; }
+.prose h2 { font-size: calc(var(--t3) * var(--k-sub, 1)); font-weight: var(--w-sub, 760); margin-top: 2em; color: var(--ink); }
+.prose h3 { font-size: calc(var(--t2) * var(--k-sub, 1)); font-weight: var(--w-sub, 760); margin-top: 1.7em; color: var(--ink); }
+.prose h2 + *, .prose h3 + * { margin-top: 0.65em; }
+.prose a { color: var(--c); }
+.prose a:hover { color: var(--ink); }
+.prose strong { font-weight: 700; color: var(--ink); }
+.prose blockquote { font-family: var(--f-quote); font-size: calc(1em * var(--k-quote, 1)); margin-inline: 0; padding: 1.1rem 1.4rem; border-radius: var(--r-md); background: color-mix(in srgb, var(--c) 8%, var(--tile)); border: 1px solid color-mix(in srgb, var(--c) 22%, var(--line)); font-weight: var(--w-quote, 500); color: var(--ink); }
+/* Görsel doğal boyutunu aşmaz: küçük bir görsel sütunu dolduracak kadar büyütülüp bulanıklaşmaz. */
+.prose img { display: block; border-radius: var(--r-md); margin: 2em auto; width: auto; max-width: 100%; height: auto; border: 1px solid var(--line); }
+.prose img[data-zoom] { cursor: zoom-in; }
+.prose figure { margin: 2em 0; }
+.prose figure img { margin-block: 0; }
+.prose figcaption { font-family: var(--f-meta, var(--font)); margin-top: 0.7em; font-size: calc(0.88em * var(--k-meta, 1)); line-height: 1.5; color: var(--ink-3); text-align: center; }
+/* Not kutuları: > [!NOT], > [!İPUCU], > [!UYARI] */
+.prose .callout { --cc: var(--signal); padding: 1rem 1.3rem; border-radius: var(--r-md); background: color-mix(in srgb, var(--cc) 8%, var(--tile)); border: 1px solid color-mix(in srgb, var(--cc) 26%, var(--line)); color: var(--ink); }
+.prose .callout-tip { --cc: var(--read); }
+.prose .callout-warning { --cc: var(--watch); }
+.prose .callout > * + * { margin-top: 0.6em; }
+/* Başlık rengi metin rengiyle karıştırılır: küçük ve büyük harfli yazı her iki temada da AA kontrastını tutsun. */
+.prose .callout-title { display: flex; align-items: center; gap: 0.5em; font-size: 0.78em; font-weight: 750; letter-spacing: 0.06em; text-transform: uppercase; color: color-mix(in srgb, var(--cc) 68%, var(--ink)); }
+.prose .callout-title::before { content: ''; width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--cc); }
+/* Açılır bölüm: > [!DETAY] Başlık */
+.prose details { padding: 0 1.3rem; border-radius: var(--r-md); background: var(--tile-2); border: 1px solid var(--line); }
+.prose summary { display: flex; align-items: center; gap: 0.65em; min-height: 3rem; padding-block: 0.6rem; list-style: none; cursor: pointer; font-weight: 700; color: var(--ink); }
+.prose summary::-webkit-details-marker { display: none; }
+.prose summary::before { content: ''; flex: none; width: 0.45em; height: 0.45em; border: solid var(--c); border-width: 0 0.14em 0.14em 0; rotate: -45deg; transition: rotate 0.2s var(--ease); }
+[dir='rtl'] .prose summary::before { rotate: 135deg; }
+.prose details[open] > summary::before { rotate: 45deg; }
+.prose .fold-body { padding-bottom: 1.1rem; }
+.prose .fold-body > * + * { margin-top: 0.9em; }
+.prose details + details { margin-top: 0.6em; }
+@media (prefers-reduced-motion: reduce) { .prose summary::before { transition: none; } }
+/* Görev listesi: "- [x]". İşaret kutu olarak çizilir; kutunun durumunu ekran okuyucu adından okur. */
+.prose li.task { list-style: none; position: relative; }
+.prose .task-box { position: absolute; inset-inline-start: -1.3em; top: 0.4em; width: 1em; height: 1em; border: 1.5px solid var(--ink-3); border-radius: 0.28em; overflow: hidden; color: transparent; line-height: 1; }
+.prose .task-done > .task-box, .prose .task-done > p > .task-box { border-color: var(--c); background: var(--c); }
+.prose .task-done .task-box::after { content: ''; position: absolute; inset-inline-start: 0.27em; top: 0.08em; width: 0.26em; height: 0.52em; border: solid var(--on-c); border-width: 0 0.13em 0.13em 0; rotate: 45deg; }
+/* Metindeki düğme: [[Yazı]](adres) */
+.prose .button-row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.prose .post-button { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.5rem 1.3rem; border-radius: var(--r-btn); background: var(--c); color: var(--on-c); font-family: var(--f-ui, var(--font)); font-size: calc(0.95rem * var(--k-ui, 1)); font-weight: 650; line-height: 1.3; text-decoration: none; }
+.prose .post-button:hover { background: color-mix(in srgb, var(--c) 86%, var(--ink)); color: var(--on-c); }
+/* Genişliği seçilmiş görsel; dar ekranda okunmaz olacak kadar küçülmez. */
+.prose .img-w { margin-inline: auto; }
+.prose .img-w-33 { max-width: max(33%, min(100%, 15rem)); }
+.prose .img-w-50 { max-width: max(50%, min(100%, 18rem)); }
+.prose .img-w-75 { max-width: max(75%, min(100%, 22rem)); }
+/* Gömülü oynatıcılar: tıklanınca yüklenir (bkz. scripts/fx.ts) */
+.prose .embed-play { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-md); border: 1px solid var(--line); background: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--c) 45%, var(--art-bg)), var(--art-bg) 70%); color: var(--art-ink); text-decoration: none; }
+.prose .embed-audio .embed-play { aspect-ratio: auto; height: var(--embed-h, 152px); }
+.prose .embed-play img { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; object-fit: cover; border: 0; border-radius: 0; opacity: 0.82; transition: opacity 0.3s var(--ease), transform 0.6s var(--ease); }
+@media (prefers-reduced-motion: no-preference) { .prose .embed-play:hover img { opacity: 1; transform: scale(1.02); } }
+.prose .embed-button { position: relative; display: inline-flex; align-items: center; gap: 0.55em; padding: 0.75em 1.2em; border-radius: var(--r-btn); background: color-mix(in srgb, var(--art-scrim) 72%, transparent); backdrop-filter: blur(8px); font-size: 0.88em; font-weight: 700; transition: background 0.2s; }
+.prose .embed-play:hover .embed-button, .prose .embed-play:focus-visible .embed-button { background: var(--c); color: var(--on-c); }
+.prose .embed iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: var(--r-md); background: var(--art-bg); }
+.prose .embed-audio iframe { aspect-ratio: auto; height: var(--embed-h, 152px); }
+.prose .embed.is-playing figcaption { display: none; }
+/* Sitedeki kayıt ya da yazı için kart (adres kendi satırında) */
+.prose .link-card { display: flex; align-items: center; gap: 1rem; margin-block: 2em; padding: 0.75rem; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--tile-2, var(--tile)); color: var(--ink); text-decoration: none; box-shadow: var(--shadow); transition: transform 0.3s var(--ease), box-shadow 0.3s var(--ease); }
+.prose .link-card:hover { color: var(--ink); box-shadow: var(--shadow-lift); }
+@media (prefers-reduced-motion: no-preference) { .prose .link-card:hover { transform: translateY(-2px); } }
+.prose .link-card img, .prose .link-card-blank { flex: none; width: 4.25rem; aspect-ratio: 2 / 3; margin: 0; object-fit: cover; border-radius: var(--r-sm); border: 1px solid var(--line); }
+.prose .link-card-square img, .prose .link-card-square .link-card-blank { aspect-ratio: 1; width: 5rem; }
+.prose .link-card-wide img, .prose .link-card-wide .link-card-blank { aspect-ratio: 1.91 / 1; width: 8.5rem; }
+.prose .link-card-blank { display: block; background: radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--c) 30%, transparent), transparent 65%); }
+.prose .link-card-text { display: grid; gap: 0.2rem; min-width: 0; line-height: 1.35; }
+.prose .link-card-text strong { font-size: 1.02em; }
+.prose .link-card-text > span:last-child:not(.link-card-kicker) { font-size: 0.86em; color: var(--ink-3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.prose .link-card-kicker { font-size: 0.7em; font-weight: 750; letter-spacing: 0.07em; text-transform: uppercase; color: var(--c); }
+/* Kod bloğunun köşesindeki kopyalama düğmesi (betikle eklenir) */
+.prose .code-wrap { position: relative; }
+.prose .code-copy { position: absolute; top: 0.5rem; inset-inline-end: 0.5rem; min-height: 2rem; padding: 0 0.7rem; border-radius: 0.55rem; border: 1px solid color-mix(in srgb, var(--code-ink) 16%, transparent); background: color-mix(in srgb, var(--code-button) 90%, transparent); color: var(--code-button-ink); font-family: inherit; font-size: 0.78rem; font-weight: 600; line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.2s, color 0.2s, border-color 0.2s; }
+.prose .code-wrap:hover .code-copy, .prose .code-copy:focus-visible { opacity: 1; }
+.prose .code-copy:hover { color: var(--code-ink); border-color: color-mix(in srgb, var(--code-ink) 32%, transparent); }
+@media (hover: none) { .prose .code-copy { opacity: 1; } }
+/* Dipnotlar */
+.prose .fn-ref { font-size: 0.72em; line-height: 0; }
+.prose .fn-ref a { padding: 0 0.2em; font-weight: 700; text-decoration: none; scroll-margin-top: 7rem; border-radius: 0.3em; }
+.prose .footnotes { margin-top: 2.75em; padding-top: 1.25em; border-top: 1px solid var(--line-2); font-size: 0.9em; line-height: 1.6; color: var(--ink-2); }
+.prose .footnotes li { scroll-margin-top: 7rem; border-radius: 0.4em; }
+.prose .footnotes li:target, .prose .fn-ref a:target { background: color-mix(in srgb, var(--c) 16%, transparent); box-shadow: 0 0 0 0.3em color-mix(in srgb, var(--c) 16%, transparent); }
+.prose .fn-back { margin-inline-start: 0.25em; text-decoration: none; font-weight: 700; }
+.prose code { font-family: var(--f-code, var(--mono)); font-size: calc(0.84em * var(--k-code, 1)); font-weight: var(--w-code); background: var(--tile-2); border: 1px solid var(--line); padding: 0.1em 0.4em; border-radius: 0.4em; }
+.prose pre { font-family: var(--f-code, var(--mono)); font-weight: var(--w-code); color-scheme: dark; background: var(--code-bg); color: var(--code-ink); border: 1px solid var(--line); padding: 1.15rem 1.3rem; border-radius: var(--r-md); overflow-x: auto; font-size: calc(0.9rem * var(--k-code, 1)); line-height: 1.6; }
+.prose pre code { font-size: 0.84em; background: none; border: 0; padding: 0; color: inherit; }
+/* Kod renkleri (shiki, CSS değişkenleri): blok her temada koyu olduğundan bölüm renklerinin koyu tema değerleri kullanılır. */
+.prose pre.shiki {
+  --sh-foreground: var(--code-ink);
+  --sh-background: var(--code-bg);
+  --sh-token-constant: var(--code-constant);
+  --sh-token-string: var(--code-string);
+  --sh-token-string-expression: var(--code-string);
+  --sh-token-comment: var(--code-comment);
+  --sh-token-keyword: var(--code-keyword);
+  --sh-token-parameter: var(--code-ink);
+  --sh-token-function: var(--code-function);
+  --sh-token-punctuation: var(--code-dim);
+  --sh-token-link: var(--code-link);
+  background: var(--sh-background) !important;
+}
+/* Ara başlıkların yanında, üzerine gelince beliren bağlantı işareti */
+.prose :is(h2, h3) { scroll-margin-top: 6rem; }
+.prose .anchor { margin-inline-start: 0.4em; color: var(--ink-3); text-decoration: none; font-weight: 500; opacity: 0; transition: opacity 0.2s, color 0.2s; }
+.prose :is(h2, h3):hover .anchor, .prose .anchor:focus-visible { opacity: 1; }
+.prose .anchor:hover { color: var(--c); }
+/* Dokunmatik ekranda üzerine gelme yok: işaret hep görünür ama küçük ve soluk durur, başlıkla yarışmaz. */
+@media (hover: none) { .prose .anchor { opacity: 0.4; font-size: 0.6em; vertical-align: 0.2em; } }
+.prose hr { border: 0; height: 0.5rem; width: 5rem; margin: 3em auto; background: linear-gradient(90deg, var(--write) 0 25%, var(--watch) 0 50%, var(--read) 0 75%, var(--listen) 0); border-radius: 999px; }
+.prose ul, .prose ol { padding-inline-start: 1.3em; }
+.prose li + li { margin-top: 0.4em; }
+.prose li::marker { color: var(--c); font-weight: 700; }
+
+/* Galeri: aynı paragrafta art arda duran görseller ızgara olur (bkz. markdown.ts galleries). Kareye kırpılır; tıklayınca
+   görselin tamamı açılır. İki görsel yan yana, üç ve daha çoğu üçlü sıralar; dar ekranda ikili. */
+.prose .gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin: 2em 0; }
+.prose .gallery[data-n='2'], .prose .gallery[data-n='4'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.prose .gallery picture { display: block; min-width: 0; }
+.prose .gallery img { margin: 0; width: 100%; height: 100%; aspect-ratio: 1; object-fit: cover; }
+.prose .gallery[data-n='2'] img { aspect-ratio: 4 / 3; }
+@media (max-width: 36rem) { .prose .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Kütüphaneden eklenen video ve ses: tarayıcının kendi oynatıcısı. */
+.prose video { display: block; width: 100%; height: auto; max-height: 80vh; margin: 2em auto; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--tile-2); }
+.prose figure video { margin-block: 0; }
+.prose audio { display: block; width: 100%; margin: 1.5em 0; }
+
+/* ============ Görsel büyütme (yazı içindeki görsele tıklayınca; bkz. scripts/fx.ts) ============ */
+dialog.zoom { border: 0; padding: 0; margin: auto; background: transparent; max-width: 96vw; max-height: 96dvh; overflow: visible; }
+dialog.zoom::backdrop { background: rgb(4 5 8 / 0.9); }
+dialog.zoom img { display: block; width: auto; height: auto; max-width: 96vw; max-height: 92dvh; border-radius: 0.75rem; cursor: zoom-out; }
+dialog.zoom button { position: fixed; top: max(0.75rem, env(safe-area-inset-top)); inset-inline-end: max(0.75rem, env(safe-area-inset-right)); width: 2.75rem; height: 2.75rem; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.2); background: rgb(20 23 31 / 0.85); color: #ffffff; font-size: 1.4rem; line-height: 1; cursor: pointer; }

@@ -1,0 +1,4 @@
+/* Sitenin kendi görünümü tek dosyada: Base.astro bunu bağlantıyla yükler (bkz. layouts/Base.astro). Kod teması olan sayfalarda
+   yüklenmez; onlar theme-base.css'ten başlar. */
+@import './global.css';
+@import './prose.css';

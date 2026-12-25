@@ -1,0 +1,10 @@
+---
+import type { Social } from '../../../lib/social';
+interface Props { items: Social[]; from?: string }
+const { items, from } = Astro.props;
+---
+{items.length > 0 && (
+  <ul class="accounts" data-src={from}>
+    {items.map((s) => <li><a href={s.url} rel="me noopener" title={s.name} data-link={from ? s.id.slice(1) : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon.path} /></svg><span class="sr-only">{s.name}</span></a></li>)}
+  </ul>
+)}

@@ -2,6 +2,7 @@
 // Abonelik sayfası: form, onay, abonelikten çıkış ve tercihler.
 // Adresler: ?onay=<belirteç>, ?cik=<belirteç>, ?tercih=<belirteç>, ?adres=<belirteç>.
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
 import Band from '../components/Band.astro';
 import Arrow from '../components/Arrow.astro';
 import Subscribe from '../components/Subscribe.astro';
@@ -26,8 +27,10 @@ const frequencies = [
   ['monthly', d.prefs.monthly],
   ['letters', d.prefs.letters],
 ] as const;
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Subscribe.astro', { eager: true });
 ---
-<Base title={title} description={d.sectionIntro.subscribe} current="subscribe" altPath={null} langPath={(l) => path(l, 'subscribe')} noindex>
+<Base {parts} view="subscribe" title={title} description={d.sectionIntro.subscribe} current="subscribe" altPath={null} langPath={(l) => path(l, 'subscribe')} noindex>
   <div class="wrap slim c-posts">
     <Band title={title} intro={intro} />
     <div class="tile sub-tile rise" style="--i:1">

@@ -80,7 +80,7 @@ Version `2.2.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 - Translation, summaries, SEO suggestions and image alt text in the editor, using your own Claude, OpenAI or Gemini key
 - Text is sent only when you press the button; without a key the buttons are hidden
 
-How each feature behaves is described in [docs/features.md](docs/features.md); making a theme, in [docs/themes.md](docs/themes.md).
+How each feature behaves is described in [docs/features.md](docs/features.md); making a theme, in [docs/themes.md](docs/themes.md) and, for one that draws the pages itself, [docs/code-themes.md](docs/code-themes.md).
 
 ## Quick start with Docker
 
@@ -300,7 +300,8 @@ Migrations are applied automatically when the server starts.
 | `src/platform` | Code that differs between Node and Cloudflare: database, files, images, schedules |
 | `src/db/schema.ts` | Database schema |
 | `drizzle` | Migrations |
-| `themes` | The starter theme |
+| `src/themes` | Code themes: designs that draw the pages themselves |
+| `themes` | The starter ZIP theme |
 | `src/locales` | Visitor-facing strings, one file per language |
 | `src/panel-text` | Translations of the admin panel, one file per language; the English text is in the code |
 | `src/panel-locales` | Setup wizard strings, one file per language |

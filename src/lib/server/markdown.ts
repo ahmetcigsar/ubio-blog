@@ -39,7 +39,7 @@ const { posts, postTranslations } = schema;
 export type TocEntry = { id: string; text: string; level: 2 | 3 };
 
 // --- Kod renklendirme ---
-// Renkler CSS değişkenlerinden gelir (bkz. global.css .prose pre); italik kullanılmaz.
+// Renkler CSS değişkenlerinden gelir (bkz. prose.css .prose pre); italik kullanılmaz.
 const codeTheme = createCssVariablesTheme({ name: 'site', variablePrefix: '--sh-', fontStyle: false });
 let highlighter: HighlighterCore | undefined;
 const shiki = () =>

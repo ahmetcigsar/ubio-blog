@@ -4931,5 +4931,7 @@
   "Write a name for the version.": "เขียนชื่อสำหรับเวอร์ชัน",
   "Note not found.": "ไม่พบโน้ต",
   "New note on the draft: {title}": "โน้ตใหม่บนฉบับร่าง: {title}",
-  "Write a few words first, so there is something to continue.": "เขียนสักสองสามคำก่อน เพื่อให้มีสิ่งที่จะเขียนต่อ"
+  "Write a few words first, so there is something to continue.": "เขียนสักสองสามคำก่อน เพื่อให้มีสิ่งที่จะเขียนต่อ",
+  "This theme is part of the software and cannot be deleted here.": "ธีมนี้เป็นส่วนหนึ่งของซอฟต์แวร์ จึงลบจากที่นี่ไม่ได้",
+  "Code theme": "ธีมแบบโค้ด"
 }

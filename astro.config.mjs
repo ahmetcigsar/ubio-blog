@@ -60,6 +60,8 @@ export default defineConfig({
   vite: {
     resolve: { alias: { '@platform': platform, ...(CLOUDFLARE ? { 'better-sqlite3': `${platform}/sqlite.ts` } : {}) } },
     plugins: [tailwindcss(), lucide()],
+    // Kod temalarının küçük dosyaları da ayrı dosya kalır: data: adresine gömülen yazı tipini güvenlik başlığı (font-src 'self') engeller.
+    build: { assetsInlineLimit: (file) => (file.includes('/src/themes/') ? false : undefined) },
     define: { __BUILD__: JSON.stringify(BUILD) },
     ssr: CLOUDFLARE ? {} : { external: ['better-sqlite3'] },
   },

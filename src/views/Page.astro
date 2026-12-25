@@ -3,6 +3,7 @@
 // dilde olmayan sayfa yedek dildeki metni gösterir ve asıl adres olarak o dili bildirir. Parolalı sayfada önce parola sorulur;
 // o adımda yalnızca başlık görünür.
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
 import Back from '../components/Back.astro';
 import Band from '../components/Band.astro';
 import DraftNotes from '../components/DraftNotes.astro';
@@ -35,8 +36,16 @@ const children = sortByTitle(pageChildren(page.id).filter((p) => pageListed(p) &
 const updated = text.contentUpdatedAt;
 const message = error === 'password' ? d.wrongPassword : error === 'limited' ? d.rateLimited : null;
 const closed = !live || Boolean(page.passwordHash);
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Page.astro', { eager: true });
 ---
 <Base
+  {parts} view="page" data={() => ({
+    title, intro: (!locked && text.excerpt) || null, updated: !locked && page.showDate ? updated : null, cover: locked ? null : cover, html, lang: fallback ? text.locale : undefined, toc,
+    wide: page.layout === 'wide', up: up && { href: up.path, label: up.name }, children: locked || !page.showChildren ? [] : children.map((x) => ({ href: x.path, title: x.name, text: x.text })),
+    draft: live ? null : note && !locked ? d.draftNotes.intro : d.draftPreview, locked: locked ? { error: message } : null,
+    notes: note && !locked ? { self, target: { pageId: page.id }, textLocale: text.locale, ...note } : null,
+  })}
   title={(!locked && text.seoTitle) || title}
   description={page.passwordHash ? d.pageLocked : description}
   noindex={page.seoNoindex || closed}

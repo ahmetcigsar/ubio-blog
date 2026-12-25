@@ -1,0 +1,11 @@
+---
+// The contents of a text. The shared script marks the part that is being read (.toc a[aria-current]).
+import { t } from '../../../lib/i18n';
+import type { Heading } from '../../../lib/theme-views';
+interface Props { toc: Heading[]; fold?: boolean }
+const { toc, fold = false } = Astro.props;
+const d = t(Astro.locals.locale);
+---
+{fold
+  ? <details class="toc toc-fold"><summary>{d.toc}</summary><ol>{toc.map((x) => <li class={`l${x.level}`}><a href={`#${x.id}`}>{x.text}</a></li>)}</ol></details>
+  : <nav class="toc toc-rail" aria-labelledby="toc-title"><p class="title" id="toc-title">{d.toc}</p><ol>{toc.map((x) => <li class={`l${x.level}`}><a href={`#${x.id}`}>{x.text}</a></li>)}</ol></nav>}

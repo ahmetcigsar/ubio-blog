@@ -1,0 +1,26 @@
+---
+// The frame around every page this theme draws: menu, <main id="icerik"> and footer. `frame` holds the menu, languages,
+// accounts and addresses; `page` says which page is open. Copy this folder to src/themes/<name>/ and change what you like.
+import Announcement from '../../components/Announcement.astro';
+import type { ThemeProps } from '../../lib/theme-views';
+
+type Props = ThemeProps;
+const { frame } = Astro.props;
+---
+<Announcement frame={frame} />
+<div class="shell">
+  <header class="top">
+    <a class="name" href={frame.site.home}>{frame.site.name}</a>
+    {frame.menu.map((x) => <a href={x.href} aria-current={x.current ? 'page' : undefined} target={x.external ? '_blank' : undefined} rel={x.external ? 'noopener' : undefined}>{x.label}</a>)}
+    <a href={frame.search.href}>{frame.d.nav.search}</a>
+  </header>
+  <main id="icerik">
+    <slot />
+  </main>
+  <footer class="bottom">
+    <span>© {frame.year} {frame.site.name}</span>
+    {frame.languages.map((l) => <a href={l.href} lang={l.code} hreflang={l.code}>{l.name}</a>)}
+    <a href={frame.privacy.href}>{frame.privacy.label}</a>
+    <a href={frame.rss.href}>{frame.rss.label}</a>
+  </footer>
+</div>

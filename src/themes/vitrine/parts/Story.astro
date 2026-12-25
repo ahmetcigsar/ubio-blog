@@ -1,0 +1,22 @@
+---
+import Stars from '../../../components/Stars.astro';
+import { t } from '../../../lib/i18n';
+import type { PostCard } from '../../../lib/theme-views';
+import Cover from './Cover.astro';
+import Meta from './Meta.astro';
+
+interface Props { post: PostCard; wide?: boolean; level?: 2 | 3; eager?: boolean; class?: string }
+const { post, wide = false, level = 3, eager, class: cls } = Astro.props;
+const H = `h${level}` as 'h2' | 'h3';
+---
+<article class:list={['story', { wide }, cls]}>
+  <div class="story-shot">
+    <Cover post={post} sizes={wide ? '(width < 48rem) 100vw, 660px' : '(width < 48rem) 100vw, 420px'} eager={eager} />
+    {post.category && <span class="nook start"><a class="topic" href={post.category.href}>{post.category.label}</a></span>}
+  </div>
+  <div class="story-text">
+    <H><a class="whole" href={post.href}>{post.title}</a></H>
+    <p class="lede">{post.excerpt}</p>
+    <Meta post={post}>{post.rating && <Stars {...post.rating} label={t(Astro.locals.locale).review.rating} compact />}</Meta>
+  </div>
+</article>

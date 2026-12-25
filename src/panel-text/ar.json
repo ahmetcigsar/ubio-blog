@@ -4931,5 +4931,7 @@
   "Write a name for the version.": "اكتب اسمًا للنسخة.",
   "Note not found.": "لم يُعثر على الملاحظة.",
   "New note on the draft: {title}": "ملاحظة جديدة على المسودة: {title}",
-  "Write a few words first, so there is something to continue.": "اكتب بضع كلمات أولًا ليكون هناك ما يُستكمل."
+  "Write a few words first, so there is something to continue.": "اكتب بضع كلمات أولًا ليكون هناك ما يُستكمل.",
+  "This theme is part of the software and cannot be deleted here.": "هذا القالب جزء من البرنامج ولا يمكن حذفه من هنا.",
+  "Code theme": "قالب برمجي"
 }

@@ -1,6 +1,7 @@
 ---
 import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
 import Turnstile from '../components/Turnstile.astro';
 import Band from '../components/Band.astro';
 import Empty from '../components/Empty.astro';
@@ -29,8 +30,10 @@ const custom = pageSeo('contact', Astro.locals.locale);
 const intro = localSetting(getSettings(), 'contactIntro', locale) || d.contactIntro;
 const formOn = commentRules().contactForm;
 const topics = contactTopics(locale);
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Contact.astro', { eager: true });
 ---
-<Base title={custom.title ?? d.nav.contact} description={custom.description ?? intro} noindex={custom.noindex} current="contact" jsonLd={trailLd(locale, [{ name: d.nav.contact, path: path(locale, 'contact') }])}>
+<Base {parts} view="contact" data={() => ({ title: d.nav.contact, intro, form: formOn, sent, error: result && result !== 'ok' ? errors[result] ?? null : null, values, fields, topics, links })} title={custom.title ?? d.nav.contact} description={custom.description ?? intro} noindex={custom.noindex} current="contact" jsonLd={trailLd(locale, [{ name: d.nav.contact, path: path(locale, 'contact') }])}>
   <div class="wrap c-contact">
     <Band title={d.nav.contact} intro={intro} />
     {/* Form kapalıysa ve hiç bağlantı yoksa sayfa boş kalmasın. */}

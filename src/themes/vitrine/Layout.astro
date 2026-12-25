@@ -1,0 +1,52 @@
+---
+// Header, <main id="icerik"> and footer. The links stand in the header when they fit and open from a button when they do not;
+// the script measures it, so a long menu or another language needs no breakpoint.
+import Announcement from '../../components/Announcement.astro';
+import Subscribe from '../../components/Subscribe.astro';
+import type { ThemeProps } from '../../lib/theme-views';
+import Icon from './parts/Icon.astro';
+
+type Props = ThemeProps;
+const { frame } = Astro.props;
+const { d, site } = frame;
+const out = (x: { external: boolean }) => (x.external ? { target: '_blank', rel: 'noopener' } : {});
+const FIT = `(function(){var h=document.querySelector('.head'),m=document.getElementById('menu');if(!h||!m)return;var last=0;function fit(){var w=h.clientWidth;if(!h.classList.contains('is-wide')&&w<=last)return;last=w;var open=m.matches(':popover-open');m.removeAttribute('popover');h.classList.add('is-wide');if(h.scrollWidth>w+1){h.classList.remove('is-wide');m.setAttribute('popover','auto');if(open)m.showPopover()}}fit();new ResizeObserver(fit).observe(h);new ResizeObserver(fit).observe(m)})();`;
+---
+<Announcement frame={frame} />
+<div class="shell">
+  <header class="head">
+    <a class="name" href={site.home}>{site.name}</a>
+    <nav aria-label={d.menu}>
+      <button class="round menu-button" type="button" popovertarget="menu"><Icon name="menu" /><span class="sr-only">{d.menu}</span></button>
+      <ul id="menu" class="menu" popover="auto">
+        {frame.menu.map((x) => <li><a href={x.href} aria-current={x.current ? 'page' : undefined} {...out(x)}>{x.label}</a></li>)}
+      </ul>
+    </nav>
+    <button class="round theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}><Icon name="theme" /></button>
+    <a class="round" href={frame.search.href} title={d.nav.search}><Icon name="search" /><span class="sr-only">{d.nav.search}</span></a>
+  </header>
+  <script is:inline set:html={FIT} />
+  <main id="icerik">
+    <slot />
+  </main>
+  <footer class="foot">
+    {frame.subscribe && <Subscribe band id="alt" />}
+    <div class="foot-main">
+      <div class="foot-name">
+        <a class="name" href={site.home}>{site.name}</a>
+        <p>{site.description ?? site.tagline}</p>
+      </div>
+      {frame.socials.length > 0 && <ul>{frame.socials.map((s) => <li><a href={s.url} rel="me noopener">{s.name}</a></li>)}</ul>}
+      <ul>{[...frame.sections, ...frame.footer].map((x) => <li><a href={x.href} {...out(x)}>{x.label}</a></li>)}</ul>
+    </div>
+    <div class="foot-end">
+      <span>© {frame.year} {site.name}</span>
+      {frame.note && <span>{frame.note}</span>}
+      <span class="foot-links">
+        {frame.languages.map((l) => <a href={l.href} lang={l.code} hreflang={l.code}>{l.name}</a>)}
+        <a href={frame.privacy.href}>{frame.privacy.label}</a>
+        <a href={frame.rss.href}>{frame.rss.label}</a>
+      </span>
+    </div>
+  </footer>
+</div>

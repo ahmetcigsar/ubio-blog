@@ -1,0 +1,13 @@
+---
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Grid from './parts/Grid.astro';
+import Mast from './parts/Mast.astro';
+
+type Props = ViewProps<'year'>;
+const { year, intro, years, posts } = Astro.props;
+const d = t(Astro.locals.locale);
+---
+<div class="year"><Mast title={String(year)} intro={intro} /></div>
+{years.length > 1 && <nav class="sorting" aria-label={d.otherYears}><ul class="words">{years.map((y) => <li><a href={y.href} aria-current={y.current ? 'page' : undefined}>{y.label}</a></li>)}</ul></nav>}
+<Grid posts={posts} />

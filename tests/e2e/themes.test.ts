@@ -20,6 +20,11 @@ const upload = (data: Uint8Array, cookie = session) => {
   return admin('/api/admin/themes', { method: 'POST', body }, cookie);
 };
 const activate = (id: string | null) => admin('/api/admin/themes', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
+/** Yanıt, depodaki kod temaları ayıklanmış listeyle: onların sayısı bu testleri ilgilendirmez. */
+const uploaded = async (res: Response) => {
+  const body = (await res.json()) as { themes: { builtIn: boolean }[] };
+  return { ...body, themes: body.themes.filter((t) => !t.builtIn) };
+};
 const remove = () => admin('/api/admin/themes?id=deneme', { method: 'DELETE' });
 
 afterAll(async () => {
@@ -77,7 +82,7 @@ describe('temalar', () => {
   it('yüklenen tema önce yalnızca yöneticiye görünür, etkinleşince herkese', async () => {
     const res = await upload(pack('.tile{background:url(images/a.webp)}'));
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ name: 'Deneme', replaced: false, warnings: [], themes: [{ id: 'deneme', active: false }] });
+    expect(await uploaded(res)).toMatchObject({ name: 'Deneme', replaced: false, warnings: [], themes: [{ id: 'deneme', active: false }] });
     expect(await (await visitor('/')).text()).not.toContain('/theme-files/');
 
     const start = await admin('/api/admin/theme-preview?id=deneme');
@@ -113,7 +118,7 @@ describe('temalar', () => {
 
   it('güncellenen tema yeni adresten gelir; etkin tema silinmez, panel temadan etkilenmez', async () => {
     const before = (await (await visitor('/')).text()).match(/\/theme-files\/[^"]+\.css/)![0];
-    expect(await (await upload(pack('.tile{color:red}', '1.1'))).json()).toMatchObject({ replaced: true, themes: [{ version: '1.1', active: true }] });
+    expect(await uploaded(await upload(pack('.tile{color:red}', '1.1')))).toMatchObject({ replaced: true, themes: [{ version: '1.1', active: true }] });
     const after = (await (await visitor('/')).text()).match(/\/theme-files\/[^"]+\.css/)![0];
     expect(after).not.toBe(before);
     expect((await visitor(before)).headers.get('cache-control')).toBe('public, max-age=60');
@@ -124,7 +129,7 @@ describe('temalar', () => {
     expect((await remove()).status).toBe(400);
     expect((await activate('yok')).status).toBe(404);
     expect((await activate(null)).status).toBe(200);
-    expect(await (await remove()).json()).toEqual({ themes: [] });
+    expect(await uploaded(await remove())).toEqual({ themes: [] });
     expect(await (await visitor('/')).text()).not.toContain('/theme-files/');
     expect((await visitor(after)).status).toBe(404);
   });

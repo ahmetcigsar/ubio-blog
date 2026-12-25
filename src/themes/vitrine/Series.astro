@@ -1,0 +1,27 @@
+---
+import Picture from '../../components/Picture.astro';
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Back from './parts/Back.astro';
+import Lines from './parts/Lines.astro';
+import Mast from './parts/Mast.astro';
+
+type Props = ViewProps<'series'>;
+const { title, intro, series, back } = Astro.props;
+---
+<Mast title={title} intro={intro}><Back slot="top" {...back} /></Mast>
+{series.length === 0 && <p>{t(Astro.locals.locale).noSeries}</p>}
+<div class="runs">
+  {series.map((s) => {
+    const cover = s.posts.find((x) => x.cover)?.cover;
+    return (
+      <section class="run" id={s.slug} aria-labelledby={`run-${s.slug}`}>
+        {cover && <div class="run-shot"><Picture image={cover} alt="" sizes="(width < 48rem) 100vw, 480px" /></div>}
+        <div class="run-text">
+          <h2 id={`run-${s.slug}`}>{s.name}</h2>
+          <Lines numbered items={s.posts.map((x) => ({ href: x.href, title: x.title, date: x.date }))} />
+        </div>
+      </section>
+    );
+  })}
+</div>

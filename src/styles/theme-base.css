@@ -1,0 +1,4 @@
+/* Kod teması olan sayfaların altlığı (bkz. docs/code-themes.md): yalnızca değişkenler ve her sayfada gereken küçük parçalar.
+   Hepsi `site` katmanındadır: temanın katmansız yazılmış her kuralı, seçicisi ne kadar kısa olursa olsun bunları geçer. */
+@import './tokens.css' layer(site);
+@import './common.css' layer(site);

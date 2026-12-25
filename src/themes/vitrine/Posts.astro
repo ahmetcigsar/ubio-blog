@@ -1,0 +1,24 @@
+---
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Back from './parts/Back.astro';
+import Grid from './parts/Grid.astro';
+import Mast from './parts/Mast.astro';
+import Pages from './parts/Pages.astro';
+
+type Props = ViewProps<'posts'>;
+const { frame, kind, title, intro, posts, pager, categories, back, feed, allTags, allSeries, untranslated } = Astro.props;
+const d = t(Astro.locals.locale);
+---
+<Mast title={title} intro={intro}>
+  {back && <Back slot="top" {...back} />}
+</Mast>
+<div class="sorting">
+  {kind !== 'tag' && categories.length > 0 && (
+    <nav aria-label={d.categories}><ul class="words">{categories.map((c) => <li><a href={c.href} aria-current={c.current ? 'page' : undefined}>{c.label}</a></li>)}</ul></nav>
+  )}
+  <p class="plain-links">{[allTags, allSeries, feed].map((x) => x && <a href={x.href}>{x.label}</a>)}</p>
+</div>
+{untranslated && <p class="notice" role="status">{d.notTranslated} <a href={untranslated.href} lang={untranslated.locale} hreflang={untranslated.locale}>{untranslated.label}</a></p>}
+{posts.length > 0 ? <Grid posts={posts} /> : <div class="paper nothing"><p>{d.noPosts}</p><a class="button" href={back?.href ?? frame.site.home}>{back?.label ?? d.backHome}</a></div>}
+<Pages pager={pager} />

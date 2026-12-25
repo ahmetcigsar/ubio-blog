@@ -27,7 +27,7 @@ Consult these guides before working on related tasks:
 
 ## Design rules
 
-These hold everywhere: visitor pages, the panel, the sign-in page, emails and the themes in `themes/`.
+These hold for the panel, the sign-in page, emails and the site's own look (`src/views`, `src/components`, `src/layouts`, `src/styles`). They do **not** apply to themes: a theme in `themes/` or `src/themes/` may look any way its author wants (see [Themes](#themes)).
 
 - **No accent stripe on one side of a box.** Never draw a thick coloured line on the left or right edge of a notice, card, quote, summary, list item or message. On rounded corners it bends into a notch and looks broken. This covers every way of drawing it: `border-inline-start: 3px …`, `border-left`, `border-s-2`, `box-shadow: inset 3px 0 0 …` and a narrow bar drawn with `::before` or an absolutely placed element.
 - **To set a box apart,** give it an even 1px border on all four sides and a light tint of its colour (`color-mix(in srgb, var(--c) 9%, var(--tile))`), as `.notice` and `.prose .callout` do. An icon or a heavier title can add emphasis.
@@ -59,6 +59,18 @@ Panel pages are built from shared parts, so they look and work the same everywhe
 
 `tests/touch.test.ts` checks these.
 
+## Themes
+
+There are two kinds. ZIP themes (`themes/`, [docs/themes.md](docs/themes.md)) are uploaded in the panel, change variables and CSS, and are checked because strangers write them. **Code themes** (`src/themes/<name>/`, [docs/code-themes.md](docs/code-themes.md)) are part of the build and draw the pages themselves.
+
+- **When asked for a new design for the site, make a code theme** and leave the site's own look alone. There are no design rules for it, and nothing is off limits: photo grids, cards, shadows, rounded corners, category badges, capitals, sidebars and familiar magazine layouts are as welcome as unusual ones. A design the owner points to as an example comes before any general taste rule; match its level of finish and photography, but do not copy its code, images or brand.
+- `layouts/Base.astro` decides who draws a page: the theme (its `Layout.astro` and view) or the site (`Frame.astro` and the slot). `Document.astro` holds what both share: `<head>`, SEO, colours, badges, the script.
+- The site's stylesheets are linked with `?url` from `Base.astro` and `Home.astro`. Never `import` a stylesheet in a view, layout or component: Astro would load it on theme pages too.
+- What a theme receives is a promise (`src/lib/theme-views.ts`, `src/lib/server/frame.ts`). Add fields freely; do not rename or remove them.
+- A new visitor page passes `parts`, `view` and `data` to `Base`, and its view is added to `VIEW_FILES` and the guide.
+
+`tests/code-themes.test.ts` checks these.
+
 ## The writing area
 
 Posts, pages, newsletters and the other Markdown fields share `MarkdownPane` (`src/components/admin/post/`).
@@ -66,7 +78,7 @@ Posts, pages, newsletters and the other Markdown fields share `MarkdownPane` (`s
 - **Markdown is the only stored form.** The live view (`cm/live.ts`) draws decorations over it and never changes the text. Tables and images are React widgets drawn through `cm/widget-store.ts`.
 - **Text work is in plain functions** without React or CodeMirror (`blocks.ts`, `table.ts`, `quality.ts`, `diff.ts`, `seo-places.ts`, `note-place.ts`), tested in `tests/editor-blocks.test.ts`. Components reach the text through `EditorHandle` (`cm/handle.ts`), not through CodeMirror.
 - **CodeMirror is loaded lazily** by `LiveArea.tsx`; do not import `cm/editor.ts` anywhere else.
-- **A new block has to work everywhere:** the live view, `src/lib/server/markdown.ts` and its styles in `global.css`, the preview in `admin.css`, RSS and `newsletter-mail.ts`. `tests/post-blocks.test.ts` checks the output.
+- **A new block has to work everywhere:** the live view, `src/lib/server/markdown.ts` and its styles in `prose.css`, the preview in `admin.css`, RSS and `newsletter-mail.ts`. `tests/post-blocks.test.ts` checks the output.
 
 ## Two targets
 

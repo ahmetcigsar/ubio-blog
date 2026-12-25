@@ -1,0 +1,18 @@
+---
+import Comments from '../../components/Comments.astro';
+import Picture from '../../components/Picture.astro';
+import Prose from '../../components/Prose.astro';
+import { formatDate } from '../../lib/format';
+import type { ViewProps } from '../../lib/theme-views';
+
+type Props = ViewProps<'post'>;
+const { frame, post, html, draft, comments } = Astro.props;
+---
+<article>
+  {draft && <p role="status">{draft}</p>}
+  <h1>{post.title}</h1>
+  <p><time datetime={post.date.toISOString()}>{formatDate(post.date, frame.locale)}</time></p>
+  {post.cover && <Picture image={post.cover} priority sizes="(min-width: 44rem) 44rem, 100vw" />}
+  <Prose html={html} />
+</article>
+{comments && <Comments {...comments} />}

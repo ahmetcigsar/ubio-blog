@@ -1,0 +1,13 @@
+---
+import Prose from '../../components/Prose.astro';
+import { formatDate } from '../../lib/format';
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Mast from './parts/Mast.astro';
+
+type Props = ViewProps<'privacy'>;
+const { title, html, updated } = Astro.props;
+const locale = Astro.locals.locale;
+---
+<Mast title={title}>{updated && <p class="meta"><span>{t(locale).updatedOn}: <time datetime={updated.toISOString()}>{formatDate(updated, locale)}</time></span></p>}</Mast>
+<div class="reading alone"><div class="reading-main"><div class="paper"><Prose html={html} /></div></div></div>

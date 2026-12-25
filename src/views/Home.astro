@@ -1,8 +1,10 @@
 ---
 // Ana sayfa: boşluksuz bir bento. Üstte kişi (karosuz profil) ile öne çıkan yazı, altında yazı listesi,
 // en altta hesaplar ile yılın özeti. Dar ekranda profil link-in-bio gibi ortalanır.
-import '../styles/home.css';
+import homeCss from '../styles/home.css?url';
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
+import { homeData } from '../lib/server/theme-data';
 import LeadPost from '../components/LeadPost.astro';
 import Blocks from '../components/home/Blocks.astro';
 import PostList from '../components/home/PostList.astro';
@@ -31,8 +33,10 @@ const above = new Set([latest, ...more].map((r) => r?.post.id));
 const reviews = layout ? [] : listReviews(locale).filter((r) => !above.has(r.post.id)).slice(0, 3);
 // Hesaplar geniş ekranda marka renginde kartlardan bir karoda durur; dar ekranda (link-in-bio) profilin altında simgedir.
 const hasSocial = homeLinks(locale).socials.length > 0;
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Home.astro', { eager: true });
 ---
-<Base current="home" jsonLd={homeLd(locale)}>
+<Base {parts} view="home" data={() => homeData(locale)} css={homeCss} current="home" jsonLd={homeLd(locale)}>
   {layout ? <Blocks locale={locale} layout={layout} /> : (
     <div class="wrap home bento">
       <Profile locale={locale} />

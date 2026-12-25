@@ -2,6 +2,8 @@
 import { readingOptions } from '../lib/server/site-settings';
 import { pageSeo, resolveSeo, type ResolvedSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
+import { allTagsLink, pagerData, postCards } from '../lib/server/theme-data';
 import Band from '../components/Band.astro';
 import LeadPost from '../components/LeadPost.astro';
 import Rows from '../components/Rows.astro';
@@ -62,8 +64,17 @@ const feed = tagInfo ? { title: `#${tagInfo.label}`, href: tagFeedPath(locale, t
 const noindex = tag
   ? seo.noindex.tags || (seo.noindex.sparseTags && all.length < 2) || all.length === 0
   : all.length === 0 || custom.noindex;
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Posts.astro', { eager: true });
 ---
 <Base
+  {parts} view="posts" data={() => ({
+    kind: tag ? 'tag' : category ? 'category' : 'all', title, intro: description, posts: postCards(locale, pg.rows), pager: pagerData(locale, base, pg),
+    categories: categories.map((c) => ({ href: postCategoryPath(locale, c), label: postCategoryTitle(c, locale), current: c.id === category?.id })),
+    back: part ? { href: path(locale, 'posts'), label: d.allPosts } : null, feed: feed && { href: feed.href, label: feed.label }, allTags: allTagsLink(locale),
+    allSeries: seriesCount > 0 ? { href: seriesIndexPath(locale), label: d.allSeries } : null,
+    untranslated: from && fromLocale && !from.alts[locale] ? { href: path(fromLocale, 'posts', from.tr.slug), label: from.tr.title, locale: fromLocale } : null,
+  })}
   title={pg.page > 1 ? `${custom.title ?? title} · ${d.page} ${pg.page}` : custom.title ?? title}
   seoKind={part ? 'tag' : 'page'}
   description={description}

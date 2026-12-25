@@ -13,7 +13,7 @@ import { UserError } from './http';
 export class ThemeError extends UserError {}
 
 /** Temanın kullanabileceği @ kuralları; @import, @namespace ve @document başka adres gösterebildiği için dışarıdadır. */
-const AT_RULES = new Set(['media', 'supports', 'container', 'layer', 'scope', 'starting-style', 'font-face', 'font-feature-values', 'keyframes', '-webkit-keyframes', 'property', 'counter-style']);
+const AT_RULES = new Set(['media', 'supports', 'container', 'layer', 'scope', 'starting-style', 'font-face', 'font-feature-values', 'keyframes', '-webkit-keyframes', 'property', 'counter-style', 'view-transition', 'font-palette-values', 'position-try']);
 /** url() dışında adres kabul eden işlevler. Adres düz metinle, hatta bir değişkenden verilebildiği için hiç kabul edilmez. */
 const URL_FUNCTIONS = new Set(['src', 'image', 'image-set', '-webkit-image-set', '-moz-image-set', 'expression']);
 
@@ -77,7 +77,7 @@ export type Values = Record<string, string>;
 export const isColorName = (k: string) => Object.hasOwn(THEME_COLORS, k) || (THEME_FIXED_COLORS as readonly string[]).includes(k);
 export const isValueName = (k: string) => (THEME_VALUES as readonly string[]).includes(k);
 
-/** Değişkenlerin CSS'i. light-dark() tanımayan tarayıcılar için global.css'teki yedekle aynı seçiciler yazılır: tema sonra
+/** Değişkenlerin CSS'i. light-dark() tanımayan tarayıcılar için tokens.css'teki yedekle aynı seçiciler yazılır: tema sonra
  *  yüklendiği için aynı ağırlıktaki kural onundur. */
 export function variablesCss(colors: Colors, values: Values) {
   const pairs = Object.entries(colors);

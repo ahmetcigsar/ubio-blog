@@ -473,7 +473,7 @@
   @media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
 }
 
-/* Yazı önizlemesi: sitedeki .prose kurallarının panel karşılığı (bkz. global.css). */
+/* Yazı önizlemesi: sitedeki .prose kurallarının panel karşılığı (bkz. prose.css). */
 @layer components {
   .yazi-onizleme { --c: var(--write); font-size: 1.0625rem; line-height: 1.75; color: color-mix(in srgb, var(--foreground) 90%, transparent); }
   .yazi-onizleme .onizleme-baslik { font-size: 2rem; line-height: 1.12; font-weight: 800; font-stretch: 85%; letter-spacing: -0.02em; color: var(--foreground); margin-bottom: 1.4rem; }
@@ -500,7 +500,7 @@
   .yazi-onizleme .onizleme-bilgi { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: -0.6rem 0 1.6rem; font-size: 0.8rem; color: var(--muted-foreground); }
   .yazi-onizleme .onizleme-bilgi > span { border: 1px solid var(--border); border-radius: 999px; padding: 0.1rem 0.6rem; }
   .yazi-onizleme figure img { margin-block: 0; }
-  /* Sitedeki galeri ve oynatıcıların önizlemesi (bkz. global.css → .prose .gallery). */
+  /* Sitedeki galeri ve oynatıcıların önizlemesi (bkz. prose.css → .prose .gallery). */
   .yazi-onizleme .gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
   .yazi-onizleme .gallery[data-n='2'], .yazi-onizleme .gallery[data-n='4'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .yazi-onizleme .gallery img { margin: 0; width: 100%; height: 100%; aspect-ratio: 1; object-fit: cover; }

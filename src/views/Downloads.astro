@@ -3,6 +3,7 @@
 // güncelleme tarihi yazar; son iki haftada güncellenen "Yeni" işareti alır, küçük resimler kendi görüntüsüyle görünür.
 // Liste uzayınca üstte arama, tür ve sıralama alanları çıkar (betikle; betik yoksa liste olduğu gibi kalır).
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
 import Band from '../components/Band.astro';
 import Arrow from '../components/Arrow.astro';
 import Empty from '../components/Empty.astro';
@@ -44,8 +45,11 @@ const kinds = [
   ...(present.has('collection') ? [{ key: 'collection', name: d.download.collection }] : []),
   ...Object.entries(d.download.kinds).filter(([k]) => present.has(k)).map(([key, name]) => ({ key, name })),
 ];
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Downloads.astro', { eager: true });
 ---
 <Base
+  {parts} view="downloads"
   title={d.nav.downloads}
   description={d.sectionIntro.downloads}
   current="downloads"

@@ -4931,5 +4931,7 @@
   "Write a name for the version.": "请填写版本名称。",
   "Note not found.": "未找到留言。",
   "New note on the draft: {title}": "草稿有新留言：{title}",
-  "Write a few words first, so there is something to continue.": "请先写几个词，这样才有内容可以续写。"
+  "Write a few words first, so there is something to continue.": "请先写几个词，这样才有内容可以续写。",
+  "This theme is part of the software and cannot be deleted here.": "此主题是软件的一部分，无法在此删除。",
+  "Code theme": "代码主题"
 }

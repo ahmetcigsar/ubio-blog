@@ -1,0 +1,20 @@
+---
+// The head of a post or a page. With a picture the title stands in the corner that is cut out of it; without one it stands on
+// the page. `top`: links above the title.
+import Picture from '../../../components/Picture.astro';
+import type { ImageRow } from '../../../lib/server/images';
+
+interface Props { title: string; intro?: string | null; image?: ImageRow | null; lang?: string }
+const { title, intro, image, lang } = Astro.props;
+// A slot that a page fills only sometimes still counts as present, so what it draws decides.
+const top = Astro.slots.has('top') ? (await Astro.slots.render('top')).trim() : '';
+---
+<header class:list={['mast', { bare: !image, plain: !top }]}>
+  {image && <div class="mast-shot"><Picture image={image} priority sizes="(width < 80rem) 100vw, 1216px" /></div>}
+  <div class:list={['mast-text', image && 'nook start']}>
+    {top && <div class="mast-top" set:html={top} />}
+    <h1 lang={lang}>{title}</h1>
+    {intro && <p class="mast-intro">{intro}</p>}
+    <slot />
+  </div>
+</header>

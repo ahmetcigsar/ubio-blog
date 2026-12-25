@@ -1,4 +1,4 @@
-// Tasarım kuralı (AGENTS.md → Design rules): hiçbir kutunun yalnızca bir yanında kalın renkli şerit olmaz; yuvarlak
+// Tasarım kuralı (AGENTS.md → Design rules), panel ve sitenin kendi görünümü için; temalara uygulanmaz: hiçbir kutunun yalnızca bir yanında kalın renkli şerit olmaz; yuvarlak
 // köşede çentik gibi kıvrılır. Sütunları ayıran 1 piksellik çizgi serbesttir.
 import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -26,7 +26,7 @@ describe('tasarım kuralları', () => {
   });
 
   it('hiçbir kutunun tek yanında kalın şerit yoktur', () => {
-    const files = globSync(['src/**/*.{css,astro,ts,tsx}', 'themes/**/*.css']);
+    const files = globSync('src/**/*.{css,astro,ts,tsx}').filter((f) => !f.startsWith('src/themes/'));
     expect(files.length).toBeGreaterThan(100);
     expect(files.flatMap((f) => stripes(readFileSync(f, 'utf8')).map((s) => `${f}: ${s}`))).toEqual([]);
   });

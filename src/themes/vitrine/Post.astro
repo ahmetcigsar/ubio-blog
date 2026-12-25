@@ -1,0 +1,75 @@
+---
+import Comments from '../../components/Comments.astro';
+import DraftNotes from '../../components/DraftNotes.astro';
+import Picture from '../../components/Picture.astro';
+import Prose from '../../components/Prose.astro';
+import ReviewBox from '../../components/ReviewBox.astro';
+import Share from '../../components/Share.astro';
+import Stars from '../../components/Stars.astro';
+import Subscribe from '../../components/Subscribe.astro';
+import { formatDate } from '../../lib/format';
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Back from './parts/Back.astro';
+import Grid from './parts/Grid.astro';
+import Mast from './parts/Mast.astro';
+import Me from './parts/Me.astro';
+import Toc from './parts/Toc.astro';
+
+type Props = ViewProps<'post'>;
+const { frame, post, html, toc, summary, updated, back, translations, author, series, next, review, similar, url, show, draft, comments, notes, newsletter } = Astro.props;
+const locale = Astro.locals.locale;
+const d = t(locale);
+const contents = toc.length >= 3 ? toc : [];
+const more = next.slice(0, 3);
+---
+<article>
+  {draft && <p class="notice" role="status">{draft}</p>}
+  <Mast title={post.title} image={post.cover}>
+    <Fragment slot="top">
+      <Back {...back} />
+      {post.category && <a class="topic" href={post.category.href}>{post.category.label}</a>}
+      {review?.categories.map((c) => <a class="topic" href={c.path}>{c.name}</a>)}
+    </Fragment>
+    <p class="meta">
+      <a class="by" href={author.about}>{author.avatar && <Picture image={author.avatar} alt="" sizes="32px" class="face" />}{author.name}</a>
+      {post.rating && <Stars {...post.rating} label={d.review.rating} />}
+      <time datetime={post.date.toISOString()}>{formatDate(post.date, locale)}</time>
+      {show.minutes && <span>{post.minutes} {d.minutes}</span>}
+      {updated && <span>{d.updatedOn}: <time datetime={updated.toISOString()}>{formatDate(updated, locale)}</time></span>}
+      {translations.map((x) => <a href={x.href} hreflang={x.code} lang={x.code}>{x.label}</a>)}
+    </p>
+  </Mast>
+
+  <div class="reading">
+    <div class="reading-main">
+      {review && <ReviewBox locale={locale} review={review} />}
+      <div class="paper">
+        {contents.length > 0 && <Toc toc={contents} fold />}
+        {summary && <p class="summary">{summary}</p>}
+        <Prose html={html} />
+        {post.tags.length > 0 && <ul class="words" aria-label={d.tags}>{post.tags.map((g) => <li><a href={g.href}>{g.label}</a></li>)}</ul>}
+      </div>
+      {notes && <DraftNotes {...notes} />}
+      {comments && <Comments {...comments} />}
+    </div>
+    <aside class="rail">
+      <div class="rail-in">
+        {contents.length > 0 && <Toc toc={contents} />}
+        {series && (
+          <nav class="series" aria-labelledby="series-title">
+            <p class="title" id="series-title"><a href={series.href}>{series.name}</a></p>
+            <p class="series-part">{d.postSeries.part({ n: series.part, total: series.posts.length })}</p>
+            <ol>{series.posts.map((x) => <li>{x.current ? <span aria-current="page">{x.title}</span> : <a href={x.href}>{x.title}</a>}</li>)}</ol>
+          </nav>
+        )}
+        <Me profile={author} socials={frame.socials} />
+        {show.share && <div class="share" role="group" aria-label={d.share}><Share title={post.title} url={url} /></div>}
+      </div>
+    </aside>
+  </div>
+</article>
+
+{similar.length > 0 && <section class="block"><h2 class="title">{d.review.related}</h2><Grid posts={similar} level={3} /></section>}
+{more.length > 0 && <section class="block"><h2 class="title">{d.keepReading}</h2><Grid posts={more} level={3} /></section>}
+{newsletter && <div class="band-box"><Subscribe band id="yazi" /></div>}
