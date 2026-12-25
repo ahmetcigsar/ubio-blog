@@ -1,0 +1,19 @@
+---
+// Sitenin üstündeki duyuru bandı (Site → Menü ve ana sayfa). Kapatılan duyuru aynı metinle bir daha gösterilmez; karar ilk
+// boyamadan önce verilir. Stili global.css'te (.announce).
+import NavIcon from './NavIcon.astro';
+import type { SiteFrame } from '../lib/server/frame';
+interface Props { frame: SiteFrame }
+const { frame: { announcement: item, d } } = Astro.props;
+const ANNOUNCE_JS = `(function(){var b=document.querySelector('[data-announce]');if(!b)return;try{if(localStorage.getItem('duyuru-kapali')===b.dataset.announce)return}catch(e){}b.hidden=false;b.querySelector('.announce-close').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem('duyuru-kapali',b.dataset.announce)}catch(e){}})})();`;
+---
+{item && (
+  <div class="announce" data-announce={item.id} hidden>
+    <p>
+      <span class="dot" aria-hidden="true"></span>
+      {item.url ? <a href={item.url}>{item.text}</a> : <span>{item.text}</span>}
+    </p>
+    <button type="button" class="announce-close" title={d.announceClose}><NavIcon name="close" /><span class="sr-only">{d.announceClose}</span></button>
+  </div>
+)}
+{item && <script is:inline set:html={ANNOUNCE_JS} />}

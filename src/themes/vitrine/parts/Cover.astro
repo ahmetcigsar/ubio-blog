@@ -1,0 +1,13 @@
+---
+// The picture of a post. A post without a cover gets a coloured surface with its first letter, so the grid keeps its rhythm.
+import Picture from '../../../components/Picture.astro';
+import type { PostCard } from '../../../lib/theme-views';
+
+interface Props { post: PostCard; sizes: string; eager?: boolean; priority?: boolean }
+const { post, sizes, eager, priority } = Astro.props;
+---
+<div class="cover">
+  {post.cover
+    ? <Picture image={post.cover} alt="" sizes={sizes} eager={eager} priority={priority} />
+    : <span class="blank" style={`--turn:${(post.id * 67) % 360}deg`} aria-hidden="true">{[...post.title][0]}</span>}
+</div>

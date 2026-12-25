@@ -1,0 +1,18 @@
+{
+  "name": "Vitrine",
+  "version": "0.1.0",
+  "author": "Ubio Blog",
+  "description": "A photo magazine: a picture mosaic, category tiles and large rounded cards.",
+  "colors": {
+    "bg": ["#e6e9ed", "#0d1013"],
+    "tile": ["#ffffff", "#181c21"],
+    "tile-2": ["#f3f5f7", "#20252b"],
+    "ink": ["#14171b", "#f2f4f6"],
+    "ink-2": ["#4d545d", "#abb2bb"],
+    "ink-3": ["#626973", "#8f97a1"],
+    "line": ["rgb(20 23 27 / 0.1)", "rgb(255 255 255 / 0.1)"],
+    "write": ["#cf3417", "#ff7d5f"],
+    "on-c": ["#ffffff", "#1c0803"]
+  },
+  "siteCss": true
+}

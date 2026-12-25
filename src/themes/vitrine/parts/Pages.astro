@@ -1,0 +1,21 @@
+---
+import { t } from '../../../lib/i18n';
+import type { PagerData } from '../../../lib/theme-views';
+import Icon from './Icon.astro';
+interface Props { pager: PagerData }
+const { pager } = Astro.props;
+const d = t(Astro.locals.locale);
+// The first and last page and the neighbours of the current one; what is left out becomes one gap.
+const shown = pager.hrefs.map((href, i) => ({ href, n: i + 1 })).filter(({ n }) => n === 1 || n === pager.pages || Math.abs(n - pager.page) < 2);
+---
+{pager.pages > 1 && (
+  <nav class="pages" aria-label={d.pagination}>
+    {pager.prev && <a class="round" href={pager.prev} rel="prev"><Icon name="back" /><span class="sr-only">{d.prevPage}</span></a>}
+    <ol>
+      {shown.map(({ href, n }, i) => (
+        <li class:list={{ gap: i > 0 && n - shown[i - 1]!.n > 1 }}><a class="round" href={href} aria-current={n === pager.page ? 'page' : undefined}><span class="sr-only">{d.page} </span>{n}</a></li>
+      ))}
+    </ol>
+    {pager.next && <a class="round" href={pager.next} rel="next"><Icon name="next" /><span class="sr-only">{d.nextPage}</span></a>}
+  </nav>
+)}

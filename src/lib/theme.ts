@@ -1,6 +1,6 @@
 // Temaların güvenebileceği adlar: CSS değişkenleri ve sınıflar. Buradaki bir ad silinir ya da anlamı değişirse
 // başkalarının yazdığı temalar bozulur; listede olmayan adlar sitenin iç işidir ve her sürümde değişebilir.
-// Değerlerin src/styles/global.css ile aynı kaldığını tests/theme.test.ts denetler.
+// Değerlerin src/styles/tokens.css ile aynı kaldığını tests/theme.test.ts denetler.
 
 /** Açık ve koyu değeri olan renkler (`--bg` …) ve sitenin kendi değerleri. */
 export const THEME_COLORS = {

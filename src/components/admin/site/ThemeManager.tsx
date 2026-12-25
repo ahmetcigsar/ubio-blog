@@ -94,7 +94,7 @@ export default function ThemeManager({ initial, previewing, maxMb }: { initial: 
   const builtIn = pt('Ubio Theme');
   const meta = (t: ThemeRow) => (
     <p className="truncate text-xs text-muted-foreground">
-      {t.url ? <a href={t.url} target="_blank" rel="noopener noreferrer">{t.author}</a> : t.author} · {t.version}{t.license && ` · ${t.license}`}
+      {t.url ? <a href={t.url} target="_blank" rel="noopener noreferrer">{t.author}</a> : t.author} · {t.version}{t.license && ` · ${t.license}`}{t.builtIn && ` · ${pt('Code theme')}`}
     </p>
   );
   const picture = (t: ThemeRow | null) => (t?.preview ? <img src={t.preview} alt="" loading="lazy" className="size-full object-cover" /> : <Swatch colors={t?.colors} />);
@@ -161,8 +161,8 @@ export default function ThemeManager({ initial, previewing, maxMb }: { initial: 
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {activateButton(t.id, t.name)}
-                      <Button asChild size="sm" variant="ghost"><a href={`${PREVIEW}?id=${t.id}`} target="_blank" rel="noopener" className="no-underline" aria-label={pt('Preview {name} (opens in a new tab)', { name: t.name })}><ExternalLink />{pt('Preview')}</a></Button>
-                      <Button type="button" size="icon-sm" variant="ghost" className="ms-auto" disabled={busy !== null} onClick={() => setRemoving(t)} aria-label={pt('Delete {name}', { name: t.name })}><Trash2 /></Button>
+                      <Button asChild size="sm" variant="ghost"><a href={`${PREVIEW}?id=${encodeURIComponent(t.id)}`} target="_blank" rel="noopener" className="no-underline" aria-label={pt('Preview {name} (opens in a new tab)', { name: t.name })}><ExternalLink />{pt('Preview')}</a></Button>
+                      {!t.builtIn && <Button type="button" size="icon-sm" variant="ghost" className="ms-auto" disabled={busy !== null} onClick={() => setRemoving(t)} aria-label={pt('Delete {name}', { name: t.name })}><Trash2 /></Button>}
                     </div>
                   </li>
                 ))}

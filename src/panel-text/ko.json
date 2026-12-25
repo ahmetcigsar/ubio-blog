@@ -4931,5 +4931,7 @@
   "Write a name for the version.": "버전 이름을 입력하세요.",
   "Note not found.": "메모를 찾을 수 없습니다.",
   "New note on the draft: {title}": "초안에 새 메모: {title}",
-  "Write a few words first, so there is something to continue.": "이어 쓸 내용이 있도록 먼저 몇 단어를 쓰세요."
+  "Write a few words first, so there is something to continue.": "이어 쓸 내용이 있도록 먼저 몇 단어를 쓰세요.",
+  "This theme is part of the software and cannot be deleted here.": "이 테마는 소프트웨어에 포함되어 있어 여기서 삭제할 수 없습니다.",
+  "Code theme": "코드 테마"
 }

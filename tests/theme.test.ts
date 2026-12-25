@@ -4,13 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { THEME_CLASSES, THEME_COLORS, THEME_FIXED_COLORS, THEME_VALUES } from '../src/lib/theme';
 
 const bare = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
-const css = bare(readFileSync('src/styles/global.css', 'utf8'));
-const pages = [...globSync('src/views/*.astro'), ...globSync('src/components/*.astro'), ...globSync('src/components/home/*.astro'), 'src/layouts/Base.astro'];
+const sheets = ['tokens', 'common', 'global', 'prose'].map((n) => `src/styles/${n}.css`);
+const css = sheets.map((f) => bare(readFileSync(f, 'utf8'))).join('\n');
+const pages = [...globSync('src/views/*.astro'), ...globSync('src/components/*.astro'), ...globSync('src/components/home/*.astro'), ...globSync('src/layouts/{Base,Document,Frame}.astro')];
 /** `--ad: değer;` tanımlarının tümü, dosyadaki sırayla. */
 const values = (name: string) => [...css.matchAll(new RegExp(`(?<![\\w-])--${name}:\\s*([^;]+);`, 'g'))].map((m) => m[1]!.trim());
 
 describe('tema', () => {
-  it('renkler global.css ile aynıdır; eski tarayıcı yedeği de aynı değerleri taşır', () => {
+  it('renkler tokens.css ile aynıdır; eski tarayıcı yedeği de aynı değerleri taşır', () => {
     for (const [name, [light, dark]] of Object.entries(THEME_COLORS)) {
       const found = values(name);
       expect(found, name).toHaveLength(4);
@@ -51,7 +52,7 @@ describe('tema', () => {
         }
       }
     };
-    scan('src/styles/global.css', css);
+    for (const f of sheets) scan(f, bare(readFileSync(f, 'utf8')));
     scan('src/styles/home.css', readFileSync('src/styles/home.css', 'utf8'));
     for (const f of pages) for (const [, text] of readFileSync(f, 'utf8').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) if (!text!.includes('${')) scan(f, text!);
     expect(found).toEqual([]);

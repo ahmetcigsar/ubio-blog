@@ -1,0 +1,13 @@
+---
+// A page of cards, three in a row. The first row takes what is left over, so every row is full: with one post left it is one
+// wide card, with two it is two.
+import type { PostCard } from '../../../lib/theme-views';
+import Story from './Story.astro';
+
+interface Props { posts: PostCard[]; level?: 2 | 3 }
+const { posts, level = 2 } = Astro.props;
+const extra = posts.length % 3;
+---
+<div class="stories of-three">
+  {posts.map((post, i) => <Story post={post} level={level} eager={i < 3} wide={extra === 1 && i === 0} class={extra === 2 && i < 2 ? 'half' : undefined} />)}
+</div>

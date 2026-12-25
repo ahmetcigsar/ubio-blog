@@ -1,0 +1,13 @@
+---
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Back from './parts/Back.astro';
+import Mast from './parts/Mast.astro';
+
+type Props = ViewProps<'tags'>;
+const { title, intro, tags, back } = Astro.props;
+---
+<Mast title={title} intro={intro}><Back slot="top" {...back} /></Mast>
+{tags.length > 0
+  ? <ul class="big-words">{tags.map((x) => <li><a href={x.href}>{x.label} <span>{x.count}</span></a></li>)}</ul>
+  : <p>{t(Astro.locals.locale).noTags}</p>}

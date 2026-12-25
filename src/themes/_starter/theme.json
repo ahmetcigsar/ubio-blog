@@ -1,0 +1,11 @@
+{
+  "name": "Starter",
+  "version": "1.0.0",
+  "author": "Ubio Blog",
+  "description": "An almost empty code theme to copy.",
+  "colors": {
+    "bg": ["#ffffff", "#101010"],
+    "ink": ["#111111", "#f2f2f2"]
+  },
+  "siteCss": "prose"
+}

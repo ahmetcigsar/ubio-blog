@@ -1,0 +1,23 @@
+---
+import Prose from '../../components/Prose.astro';
+import Subscribe from '../../components/Subscribe.astro';
+import { formatDate } from '../../lib/format';
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Back from './parts/Back.astro';
+import Lines from './parts/Lines.astro';
+import Mast from './parts/Mast.astro';
+
+type Props = ViewProps<'newsletter'>;
+const { title, intro, issue, issues, back, feed, newsletter } = Astro.props;
+const locale = Astro.locals.locale;
+---
+<Mast title={title} intro={intro}>
+  {back && <Back slot="top" {...back} />}
+  {issue && <p class="meta"><time datetime={issue.date.toISOString()}>{formatDate(issue.date, locale)}</time></p>}
+</Mast>
+{issue
+  ? <div class="reading alone"><div class="reading-main"><article class="paper"><Prose html={issue.html} /></article></div></div>
+  : issues.length > 0 ? <Lines items={issues} /> : <p>{t(locale).noIssues}</p>}
+{feed && <p class="plain-links after"><a href={feed.href}>{feed.label}</a></p>}
+{newsletter && <div class="band-box"><Subscribe band id="arsiv" /></div>}

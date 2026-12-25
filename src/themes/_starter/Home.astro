@@ -1,0 +1,11 @@
+---
+import type { ViewProps } from '../../lib/theme-views';
+import List from './parts/List.astro';
+
+type Props = ViewProps<'home'>;
+const { profile, lead, posts, more } = Astro.props;
+---
+<h1>{profile.name}</h1>
+<p>{profile.tagline}</p>
+<List posts={lead ? [lead, ...posts] : posts} />
+<p><a href={more.href}>{more.label}</a></p>

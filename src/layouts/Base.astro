@@ -1,128 +1,42 @@
 ---
-import { panelLocale, pt } from '../lib/pt';
-import { regionTag } from '../lib/locale';
-import { adm, isCustomAdmin } from '../lib/admin-path';
-import { webmentionEndpoint, webmentionOn } from '../lib/server/webmention';
-import '../styles/global.css';
-import { isExternal, type MenuLook } from '../lib/menu';
-import MenuIcon from '../components/MenuIcon.astro';
-import { t, path, feedPath, normalizePath, languages, nativeName, dirOf, intlTag, defaultLocale, type Locale, type RouteKey } from '../lib/i18n';
-import { listReviews, reviewCss } from '../lib/server/reviews';
-import { activeYears, getSettings, listLinks, countPosts, siteIdentity, pageOf } from '../lib/server/content';
-import { customMeta, renderTitle, robotsMeta, seoConfig, type TitleKind } from '../lib/server/seo-config';
-import { fediverseHandle } from '../lib/seo-rules';
-import MenuMark from '../components/MenuMark.astro';
-import NavIcon from '../components/NavIcon.astro';
-import Subscribe from '../components/Subscribe.astro';
-import SearchField from '../components/SearchField.astro';
-import { newsletterOn } from '../lib/server/newsletter';
-import { describeLink, isSocial, linkAttrs } from '../lib/social';
-import { env } from '../lib/server/env';
-import { keyOf } from '../lib/server/keys';
-import { mediaOrigin as storageOrigin } from '../lib/server/storage';
-// Font ilk boyamada gerekir; Türkçe harfler ayrı, küçük bir alt kümede (bkz. global.css).
-import fontLatin from '../assets/fonts/mona-sans-latin.woff2?url';
-import fontTurkish from '../assets/fonts/site-sans-turkish.woff2?url';
-import { moduleHiddenPages } from '../lib/server/modules';
-import { pageByPath, pageLive, pagePath } from '../lib/server/pages';
-import { hasPublicDownloads } from '../lib/server/downloads';
-import { appearance, siteMode } from '../lib/server/site-settings';
-import { siteFonts } from '../lib/server/fonts';
-import { THEME_COLORS } from '../lib/theme';
+// Ziyaretçi sayfalarının ortak kabuğu. Sayfayı kimin çizeceğine burada karar verilir:
+//   - Etkin (ya da önizlenen) kod teması bu görünümü yazmışsa (src/themes/<ad>/Post.astro…) sayfa onun çerçevesiyle ve onun
+//     CSS'iyle açılır; sitenin kendi CSS'i yüklenmez. Görünümü yazmamış ama Default.astro'su varsa onunla açılır.
+//   - Yoksa sitenin kendi görünümü: Frame.astro ve <slot />. ZIP temaları ve kod temasının renkleri üstüne uygulanır.
+// Temanın çizdiği sayfada sitenin hazır içeriği `<slot />` olarak ona da verilir; kullanmazsa hiç çizilmez.
+import Document from './Document.astro';
+import Frame from './Frame.astro';
+import siteCss from '../styles/site.css?url';
+import themeBaseCss from '../styles/theme-base.css?url';
+import themeProseCss from '../styles/theme-prose.css?url';
+import themeSiteCss from '../styles/theme-site.css?url';
+import { languages, normalizePath, path, type Locale } from '../lib/i18n';
+import type { PageProps } from '../lib/page-props';
+import { siteFrame } from '../lib/server/frame';
+import { appearance } from '../lib/server/site-settings';
 import { pageTheme } from '../lib/server/themes';
+import { partOf, type ThemeParts } from '../lib/theme-parts';
+import { VIEW_FILES, type ThemePage, type ViewInput } from '../lib/theme-views';
 
-interface Props {
-  title?: string;
-  description?: string;
-  /** Paylaşım kartının başlığı ve açıklaması (og:, twitter:); verilmezse sayfa başlığı ve açıklaması. */
-  ogTitle?: string;
-  ogDescription?: string;
-  image?: string;
-  current?: RouteKey;
-  /** Sayfanın başka bir dildeki adresi (hreflang); o dilde karşılığı yoksa null. Verilmezse sayfanın türünden
-   *  (current) çıkarılır; `null` verilirse hreflang yazılmaz. Dil seçici karşılığı olmayan dilde o dilin
-   *  `langPath` adresine, o da yoksa ana sayfasına gider. */
-  altPath?: ((locale: Locale) => string | null) | null;
-  /** Dil seçicinin gideceği adres; hreflang yazılmadan yalnızca seçiciyi yönlendirir. */
-  langPath?: (locale: Locale) => string;
-  /** Asıl adres bu sayfa değilse (kopya içerik, sayfalama) canonical buraya yazılır. Sorgu içerebilir. */
-  canonicalPath?: string;
-  /** Open Graph türü; verilmezse yazılar "article", diğerleri "website". */
-  ogType?: string;
-  /** Paylaşım kartı başka bir sayfanınkiyle aynıysa o sayfanın adresi (örn. etiket sayfaları için /yazilar). */
-  ogPath?: string;
-  article?: { publishedAt: Date; modifiedAt?: Date; tags?: string[] };
-  noindex?: boolean;
-  /** Sayfa paylaşıldığında büyük görselli kart gösterilsin mi. Dizine girmeyen bir sayfa da paylaşılabilir
-   *  (örn. notsuz kayıt); verilmezse dizine girme kuralını izler. */
-  shareable?: boolean;
-  /** Paylaşım kartının sürümü (içerik değişince değişen bir değer). Sosyal ağlar görseli adrese göre
-   *  önbelleğe aldığından adres değişmezse eski kart uzun süre görünür. */
-  ogVersion?: string | number;
-  /** Paylaşım görselinin açıklaması; verilmezse sayfa başlığı. */
-  imageAlt?: string;
-  /** `image` verildiyse piksel boyutu (og:image:width/height): paylaşan ağ kartı görseli indirmeden yerleştirir. */
-  imageSize?: { width: number; height: number } | null;
-  /** Sayfanın yapay zekâ asistanları için Markdown sürümü (SEO → Yapay zekâ): <link rel="alternate" type="text/markdown">. */
-  markdownPath?: string;
-  /** Arama motorları için yapılandırılmış veri (schema.org). */
-  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
-  /** Sayfa abonelik formunu kendi içinde gösteriyorsa alt bilgideki ikinci form çizilmez. */
-  ownSubscribe?: boolean;
-  /** Başlık şablonunun türü (SEO → Başlıklar); verilmezse yazılar "post", diğerleri "page". */
-  seoKind?: TitleKind;
-  /** Şablondaki ek değişkenler. */
-  seoVars?: Record<string, string | number | null | undefined>;
-}
-const { title, description, ogTitle, ogDescription, image, current, altPath, langPath, canonicalPath, ogType, ogPath, article, noindex: pageNoindex = false, ogVersion, imageAlt, jsonLd, ownSubscribe = false, seoKind, seoVars, markdownPath } = Astro.props;
+/** `parts`: temaların bu görünüme yazdığı dosyalar. Her sayfa yalnızca kendi görünümünün dosyalarını içe aktarır: temanın
+ *  parçalarının stilleri böylece ilgisiz sayfalara bağlanmaz. `css`: sitenin kendi görünümünde site.css'ten önce yüklenir. */
+type Props = PageProps & { css?: string } & (({ parts: ThemeParts } & ViewInput) | { parts?: undefined; view?: undefined; data?: undefined });
+const { parts, view, data, css, ...page } = Astro.props;
+const { title, description, current, altPath, langPath, canonicalPath, ownSubscribe } = page;
 const locale = Astro.locals.locale;
-const d = t(locale);
-const mediaOrigin = storageOrigin();
-const SPECULATION = JSON.stringify({
-  prerender: [{
-    where: { and: [{ href_matches: '/*' }, { not: { href_matches: [...(isCustomAdmin() ? [] : [`${adm()}*`]), '/api/*', '/og/*', '/*.xml', '/*\\?*(yanit|onay|cik|onizleme)=*'] } }, { not: { selector_matches: '[rel~=nofollow], [target=_blank], [download]' } }] },
-    eagerness: 'moderate',
-  }],
-});
-const settings = getSettings();
-// Bakım açıkken yönetici siteyi normal görür: unutmasın diye köşede küçük bir rozet (yalnızca oturum açıkken).
-const maintenanceBadge = Astro.locals.admin && siteMode() === 'maintenance';
-const hasDownloads = hasPublicDownloads();
-const identity = siteIdentity(locale);
-// Görünüm → Tema ve Site → Menü ve ana sayfa: varsayılan tema, vurgu rengi, menü sırası ve ek bağlantılar, alt bilgi ve duyuru bandı.
-// Yüklenen tema (Görünüm → Tema → Temalar); yoksa sitenin kendi görünümü. Yönetici başka bir temayı önizliyor olabilir.
+
+// Görünüm → Tema: yüklenen ya da depodaki tema; yoksa sitenin kendi görünümü. Yönetici başka bir temayı önizliyor olabilir.
 const { preview: previewed, theme } = pageTheme(Astro);
 const look = appearance(locale, theme);
-const ground = theme?.bg ?? THEME_COLORS.bg;
-// Özel vurgu rengi: iki tema için ayrı ton (light-dark() tanımayan tarayıcıda da çalışsın diye ayrı kurallarla).
-const tones = look.accentTones;
-const accentCss = tones ? `:root{--own:${tones.light}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--own:${tones.dark}}}:root[data-theme=dark]{--own:${tones.dark}}` : '';
-// Menü ögelerine verilen özel renkler: her renk kendi sınıfıyla (tone-x3654f5).
-const toneClass = (tone?: string) => (tone ? `tone-${tone.replace('#', 'x')}` : undefined);
-const menuCss = look.menuTones.map(({ color, light, dark }) => {
-  const c = `.${toneClass(color)}`;
-  return `${c}{--c:${light}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) ${c}{--c:${dark}}}:root[data-theme=dark] ${c}{--c:${dark}}`;
-}).join('');
-// Görünüm → Yazı tipleri: seçilen ailelerin @font-face kuralları ve rol değişkenleri (bkz. lib/server/fonts).
-const fonts = siteFonts();
-/** Sitenin kendi yazı tipi (Mona Sans) bu sayfada kullanılıyor mu. */
-const ownFont = fonts.usesDefault && !theme?.ownFont;
-const siteName = identity.name;
-const tagline = identity.tagline || d.siteTagline;
-const desc = description ?? (identity.description || tagline);
-// SEO modülü: başlık şablonu, dizin kuralları, doğrulama kodları (bkz. lib/server/seo-config).
-const seo = seoConfig();
-const titleVars = { title, site: siteName, tagline, ...seoVars };
-const fullTitle = title
-  ? renderTitle(seo.titles[seoKind ?? (article ? 'post' : 'page')], titleVars, seo.separator)
-  : identity.homeTitle || renderTitle('%site% %sep% %tagline%', titleVars, seo.separator);
-// Sayfalamanın 2. ve sonraki sayfaları SEO ayarına göre dizine girmez.
-const noindex = pageNoindex || (seo.noindex.paginated && pageOf(Astro.url, locale) > 1);
-const shareable = Astro.props.shareable ?? !pageNoindex;
+const frameParts: ThemeParts = import.meta.glob('/src/themes/*/{Layout,Head,Default}.astro', { eager: true });
+const code = view ? theme?.code?.dir : undefined;
+const View = code && view ? partOf(parts, code, VIEW_FILES[view]) ?? partOf(frameParts, code, 'Default') : null;
+const Layout = View && code ? partOf(frameParts, code, 'Layout') : null;
+const Head = View && code ? partOf(frameParts, code, 'Head') : null;
+const styles = View ? [themeBaseCss, ...(theme?.code?.siteCss === true ? [themeSiteCss] : theme?.code?.siteCss === 'prose' ? [themeProseCss] : [])] : [...(css ? [css] : []), siteCss];
+
 // Diğer dillerin sayfaları Türkçe adrese yeniden yazılır (bkz. middleware): ziyaretçinin istediği adres esas alınır.
 const selfPath = normalizePath(Astro.originPathname || Astro.url.pathname);
-// canonical başka bir sitedeki adres de olabilir (yazının asıl yayımlandığı yer; bkz. SEO paneli).
-const canonical = canonicalPath?.startsWith('http') ? canonicalPath : env.siteUrl + (canonicalPath ?? selfPath);
 // Canonical başka bir sayfayı gösteriyorsa bu sayfa bir kopyadır: hreflang yazılmaz.
 const isCopy = Boolean(canonicalPath) && canonicalPath!.split('?')[0] !== selfPath;
 const others = languages().filter((l) => l.code !== locale);
@@ -131,338 +45,17 @@ const altOf = (l: Locale): string | null =>
 // Sayfanın karşılığı olan diller (hreflang) ve dil seçicinin bağlantıları.
 const alternates = others.map((l) => ({ code: l.code, href: altOf(l.code) })).filter((a): a is { code: Locale; href: string } => Boolean(a.href));
 const switcher = others.map((l) => ({ code: l.code, name: l.name, href: altOf(l.code) ?? langPath?.(l.code) ?? path(l.code, 'home') }));
-// Site ayarlarında menüden çıkarılan sayfalar (adresleri çalışmaya devam eder).
-const hidden = new Set([...(settings.hidden ?? '').split(',').filter(Boolean), ...moduleHiddenPages()]);
-// Menü iki gruptan oluşur: Yazılar (yazı sayısıyla) ve sayfalar. Ögelere Site → Menü ve ana sayfa'da verilen adlar
-// yalnızca menülerde kullanılır; sayfanın kendi adı değişmez.
-// Her bölüm kendi rengini (tone) ve simgesini taşır: menüde rengiyle işaretlenir, mobil menüde renkli karo olur.
-const menuName = (key: string, fallback: string) => look.menuNames[key]?.[locale] ?? fallback;
-/** Ögenin panelde seçilen rengi ve ikonu. */
-const lookOf = (key: string): MenuLook => look.menuLooks[key] ?? {};
-const navLabel = (key: keyof typeof d.nav) => menuName(key, d.nav[key]);
-// İncelemeler (Reviews modülü): bu dilde yayımlanmış inceleme varsa Yazılar'ın yanında ikinci bölümdür.
-const reviewCount = hidden.has('reviews') ? 0 : listReviews(locale).length;
-const reviewStyle = reviewCss();
-const sections = [
-  ...(hidden.has('posts') ? [] : [{ key: 'posts', href: path(locale, 'posts'), label: navLabel('posts'), n: countPosts(locale), on: current === 'posts', look: lookOf('posts'), tone: 'write' as const, icon: 'posts' as const, unit: (n: number) => d.postsUnitN({ n }) }]),
-  ...(reviewCount ? [{ key: 'reviews', href: path(locale, 'reviews'), label: navLabel('reviews'), n: reviewCount, on: current === 'reviews', look: lookOf('reviews'), tone: 'watch' as const, icon: 'reviews' as const, unit: (n: number) => d.review.unit({ n }) }] : []),
-];
-// Kapatılan duyuru (aynı metin) bir daha gösterilmez; ilk boyamadan önce karar verilir.
-const ANNOUNCE_JS = `(function(){var b=document.querySelector('[data-announce]');if(!b)return;try{if(localStorage.getItem('duyuru-kapali')===b.dataset.announce)return}catch(e){}b.hidden=false;b.querySelector('.announce-close').addEventListener('click',function(){b.hidden=true;try{localStorage.setItem('duyuru-kapali',b.dataset.announce)}catch(e){}})})();`;
-// Elle eklenen bağlantılar: ayrıca seçilmediyse dış adresler yeni sekmede açılır.
-// Panelden eklenen sayfaya giden bağlantı ziyaretçinin dilindeki adrese gider; sayfa yayında değilse bağlantı gizlenir.
-const extraLinks = look.menuLinks.filter((l) => !l.off).flatMap((l) => {
-  const page = isExternal(l.url) ? null : pageByPath(l.url);
-  if (page && !pageLive(page)) return [];
-  const url = page ? pagePath(page, locale) : l.url;
-  return [{ look: l as MenuLook, url, label: l.names?.[locale] ?? l.label, external: l.newTab ?? isExternal(l.url), on: url === selfPath }];
-});
-// Alt bilgi: bölümler (renk ve sayıyla) ayrı bir karoda; sayfalar ve elle eklenen bağlantılar ikinci bir karoda.
-const footPages = [
-  ...(['about', 'contact', 'downloads', 'links', 'year', 'newsletter'] as const)
-    // Yıl özeti: hiç içerik yokken sayfa 404 verir, bağlantısı da gösterilmez.
-    .filter((key) => !hidden.has(key) && (key !== 'downloads' || hasDownloads) && (key !== 'year' || activeYears(locale).length > 0))
-    .map((key) => ({ href: path(locale, key), label: navLabel(key), external: false, on: current === key, look: lookOf(key) })),
-  ...extraLinks.map((l) => ({ href: l.url, label: l.label, external: l.external, on: l.on, look: l.look })),
-];
-// Abonelik karosu: e-bülten açıksa ve sayfa kendi formunu göstermiyorsa.
-const footSubscribe = newsletterOn() && current !== 'subscribe' && !ownSubscribe;
-const pages = (['about', 'contact'] as const).filter((key) => !hidden.has(key));
-// Mobil menüde ana sayfalar satır olarak durur; ek sayfalar (geniş ekranda alt menüdedirler) katlanır bir grupta.
-const morePages = (['downloads', 'links'] as const).filter((key) => !hidden.has(key) && (key !== 'downloads' || hasDownloads));
-const moreOpen = morePages.some((key) => key === current);
-const short = (code: Locale) => code.split('-')[0]!.toUpperCase();
-const analyticsToken = keyOf('CF_ANALYTICS_TOKEN');
-const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
-const rss = feedPath(locale);
-const socials = listLinks('footer').map((l) => describeLink(l, locale)).filter(isSocial);
-// Varsayılan dil Türkçe: birden çok dilde bulunan sayfalarda x-default Türkçe sürümü (yoksa bu sayfayı) gösterir.
-const defaultHref = locale === defaultLocale() ? canonical : alternates.find((a) => a.code === defaultLocale())?.href;
-const xDefault = alternates.length && defaultHref ? (defaultHref.startsWith('http') ? defaultHref : env.siteUrl + defaultHref) : null;
-const ogLocale = (code: Locale) => (code === 'en' ? 'en_GB' : regionTag(code).replace('-', '_'));
-// Kapak görseli olmayan sayfalar için sunucuda üretilen paylaşım kartı (bkz. pages/og).
-const ogFor = ogPath ?? selfPath;
-const ogImage = image ?? `/og${ogFor === '/' ? '/index' : ogFor}.png${ogVersion !== undefined ? `?v=${encodeURIComponent(String(ogVersion))}` : ''}`;
-const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
-// X hesabı bağlantılarda varsa paylaşım kartına sahibi olarak yazılır.
-const xHandle = socials.find((s) => s.platform === 'x')?.handle;
-// Fediverse (Mastodon): yazıların bağlantı önizlemesinde yazarın profili gösterilir.
-// Bağlantılar'da tanınmayan bir sitede `/@ad` biçimli profil varsa o kullanılır (tanınan ağlar, örn. Threads, sayılmaz).
-const fediverse = seo.social.fediverse || listLinks().filter((l) => describeLink(l, locale).platform === 'link').map((l) => fediverseHandle(l.url)).find(Boolean) || null;
-const imageSize = image ? Astro.props.imageSize : null;
-const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
+const frame = siteFrame(locale, { current, selfPath, others: switcher, look, ownSubscribe });
+const shared = { frame, page: { view, current: current ?? null, title: title ?? null, description: description ?? null } as ThemePage };
 ---
-<!doctype html>
-<html lang={locale} dir={dirOf(locale)}>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
-    <script is:inline define:vars={{ themeDefault: look.theme }}>
-      // Ziyaretçi temayı elle seçtiyse ilk boyamadan önce uygulanır; seçmediyse sitenin varsayılanı (Görünüm → Tema),
-      // o da "sistem" ise işletim sisteminin teması izlenir.
-      try { var t = localStorage.getItem('tema'); if (t !== 'auto' && t !== 'light' && t !== 'dark') t = themeDefault; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
-    </script>
-    {theme && <link rel="preload" href={theme.css} as="style" />}
-    {fonts.css && <Fragment set:html={`<style data-yazi-tipleri>${fonts.css}</style>`} />}
-    {ownFont && <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />}
-    {/* Türkçe harf alt kümesi: Türkçe sayfada ve site adı ğ, ş, ı… içeriyorsa (başlıktaki ad titremesin) her dilde. */}
-    {ownFont && (locale === 'tr' || /[ğĞşŞİı]/.test(siteName)) && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
-    {fonts.preload.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
-    {/* Kapaklar ve afişler ayrı alan adından gelir (en büyük görsel çoğu zaman odur): bağlantı erkenden kurulur. */}
-    {mediaOrigin && <link rel="preconnect" href={mediaOrigin} />}
-    {/* Aynı sitedeki bir bağlantının üzerinde durulunca sayfa arka planda hazırlanır; tıklayınca hemen açılır.
-        Panel, API, yanıt ve belirteç taşıyan adresler hariç. Destekleyen tarayıcılarda çalışır, diğerleri yok sayar. */}
-    {!Astro.locals.admin && <script type="speculationrules" set:html={SPECULATION} />}
-    <title>{fullTitle}</title>
-    <meta name="description" content={desc} />
-    <meta name="theme-color" content={ground[0]} media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content={ground[1]} media="(prefers-color-scheme: dark)" />
-    <link rel="canonical" href={canonical} />
-    <link rel="icon" href={`/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}`} type="image/svg+xml" />
-    <link rel="apple-touch-icon" href={`/apple-touch-icon.png${look.iconVersion ? `?v=${look.iconVersion}` : ''}`} />
-    <meta name="robots" content={robotsMeta(noindex, seo)} />
-    {article && <meta name="author" content={siteName} />}
-    {seo.verify.google && <meta name="google-site-verification" content={seo.verify.google} />}
-    {seo.verify.bing && <meta name="msvalidate.01" content={seo.verify.bing} />}
-    {seo.verify.yandex && <meta name="yandex-verification" content={seo.verify.yandex} />}
-    {seo.verify.pinterest && <meta name="p:domain_verify" content={seo.verify.pinterest} />}
-    {seo.verify.baidu && <meta name="baidu-site-verification" content={seo.verify.baidu} />}
-    {customMeta(seo).map((m) => <meta name={m.name} content={m.content} />)}
-    {alternates.map((a) => <link rel="alternate" hreflang={a.code} href={env.siteUrl + a.href} />)}
-    {alternates.length > 0 && <link rel="alternate" hreflang={locale} href={canonical} />}
-    {xDefault && <link rel="alternate" hreflang="x-default" href={xDefault} />}
-    {markdownPath && <link rel="alternate" type="text/markdown" href={env.siteUrl + markdownPath} />}
-    <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.nav.posts}`} href={rss} />
-    {webmentionOn() && <link rel="webmention" href={webmentionEndpoint()} />}
-    <meta property="og:site_name" content={siteName} />
-    <meta property="og:title" content={ogTitle || title || siteName} />
-    <meta property="og:description" content={ogDescription || desc} />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:locale" content={ogLocale(locale)} />
-    {alternates.map((a) => <meta property="og:locale:alternate" content={ogLocale(a.code)} />)}
-    <meta property="og:type" content={ogType ?? (article ? 'article' : 'website')} />
-    {article && <meta property="article:published_time" content={article.publishedAt.toISOString()} />}
-    {article?.modifiedAt && <meta property="article:modified_time" content={article.modifiedAt.toISOString()} />}
-    {article && <meta property="article:author" content={env.siteUrl + path(locale, 'about')} />}
-    {article?.tags?.map((g) => <meta property="article:tag" content={g} />)}
-    {shareable && <meta property="og:image" content={abs(ogImage)} />}
-    {shareable && !image && <meta property="og:image:width" content="1200" />}
-    {shareable && !image && <meta property="og:image:height" content="630" />}
-    {shareable && imageSize && <meta property="og:image:width" content={String(imageSize.width)} />}
-    {shareable && imageSize && <meta property="og:image:height" content={String(imageSize.height)} />}
-    {shareable && <meta property="og:image:alt" content={imageAlt || (title ? `${title} — ${siteName}` : siteName)} />}
-    <meta name="twitter:card" content={shareable ? 'summary_large_image' : 'summary'} />
-    {xUser && <meta name="twitter:site" content={xUser} />}
-    {xUser && article && <meta name="twitter:creator" content={xUser} />}
-    {fediverse && article && <meta name="fediverse:creator" content={fediverse} />}
-    {ld && <script is:inline type="application/ld+json" set:html={ld} />}
+<Document {...page} {frame} {look} {theme} {previewed} {styles} {selfPath} {alternates} themed={View !== null}>
+  <Fragment slot="head">
     <slot name="head" />
-  </head>
-  <body class={`c-${current ?? 'home'}`}>
-    {/* Sitenin kendi stilleri derlemede <head>'in sonuna eklenir. Onları ezmesi gerekenler bu yüzden burada, gövdenin başında
-        ve şu sırayla durur: tema, paneldeki vurgu rengi, özel CSS. Gövdedeki stil bağlantısı da çizimi bekletir. */}
-    {theme && <link rel="stylesheet" href={theme.css} />}
-    {look.accent !== 'write' && <Fragment set:html={`<style>${accentCss}.c-home,.c-posts,.c-write,.c-year,.tone-write{--c:var(--${look.accentTones ? 'own' : look.accent})}</style>`} />}
-    {menuCss && <Fragment set:html={`<style>${menuCss}</style>`} />}
-    {/* İncelemelerin ve puan simgelerinin rengi (Modüller → İncelemeler → Görünüm); yalnızca #rrggbb değerleri. */}
-    {reviewStyle && <Fragment set:html={`<style>${reviewStyle}</style>`} />}
-    {look.cssVersion && <link rel="stylesheet" href={`/custom.css?v=${look.cssVersion}`} />}
-    <a class="skip" href="#icerik">{d.skip}</a>
-    {look.announcement && (
-      <div class="announce" data-announce={look.announcement.id} hidden>
-        <p>
-          <span class="dot" aria-hidden="true"></span>
-          {look.announcement.url ? <a href={look.announcement.url}>{look.announcement.text}</a> : <span>{look.announcement.text}</span>}
-        </p>
-        <button type="button" class="announce-close" title={d.announceClose}><NavIcon name="close" /><span class="sr-only">{d.announceClose}</span></button>
-      </div>
-    )}
-    {look.announcement && <script is:inline set:html={ANNOUNCE_JS} />}
-    <header class="site-head">
-      <div class="head-bar">
-        <a class="brand" href={path(locale, 'home')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
-        <nav class="site-nav" aria-label={d.menu}>
-          <ul class="nav-list">
-            {sections.map((x) => (
-              <li data-key={x.key} class={toneClass(x.look.tone ?? x.tone)}><a href={x.href} aria-current={x.on ? 'page' : undefined}><MenuMark look={x.look} dot />{x.label}<span class="nav-n" aria-hidden="true">{x.n}</span></a></li>
-            ))}
-            {sections.length > 0 && pages.length + extraLinks.length > 0 && <li class="nav-sep" role="none" aria-hidden="true"></li>}
-            {pages.map((key) => (
-              <li data-key={key} class={toneClass(lookOf(key).tone)}><a href={path(locale, key)} aria-current={current === key ? 'page' : undefined}><MenuMark look={lookOf(key)} />{navLabel(key)}</a></li>
-            ))}
-            {extraLinks.map((l) => (
-              <li data-key="ek" class={toneClass(l.look.tone)}><a href={l.url} aria-current={l.on ? 'page' : undefined} {...(l.external ? { target: '_blank', rel: 'noopener' } : {})}><MenuMark look={l.look} />{l.label}</a></li>
-            ))}
-          </ul>
-        </nav>
-        {/* Arama bir alan gibi görünür; ⌘K / Ctrl K kısayolu arama sayfasını açar (bkz. fx.ts). */}
-        <a class="head-search" href={path(locale, 'search')} aria-current={current === 'search' ? 'page' : undefined} title={d.searchLabel} aria-keyshortcuts="Meta+K Control+K">
-          <NavIcon name="search" /><span class="head-search-t" aria-hidden="true">{d.nav.search}</span><kbd class="head-kbd" aria-hidden="true">⌘K</kbd><span class="sr-only">{d.searchLabel}</span>
-        </a>
-        <div class="head-group">
-          <button class="head-ic theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}>
-            <NavIcon name="auto" /><NavIcon name="sun" /><NavIcon name="moon" /><span class="sr-only theme-text">{d.theme}</span>
-          </button>
-          {switcher.length === 1 && (
-            <a class="lang-switch" href={switcher[0]!.href} lang={switcher[0]!.code} hreflang={switcher[0]!.code} title={switcher[0]!.name}><span aria-hidden="true">{short(switcher[0]!.code)}</span><span class="sr-only">{switcher[0]!.name}</span></a>
-          )}
-          {switcher.length > 1 && (
-            <>
-              <button class="lang-switch" type="button" popovertarget="lang-menu" title={d.languages}><span aria-hidden="true">{short(locale)}</span><span class="sr-only">{d.languages}</span></button>
-              <ul id="lang-menu" class="lang-menu" popover aria-label={d.languages}>
-                <li><span class="on" aria-current="true" lang={locale}>{nativeName(locale)}</span></li>
-                {switcher.map((l) => <li><a href={l.href} lang={l.code} hreflang={l.code}>{l.name}</a></li>)}
-              </ul>
-            </>
-          )}
-        </div>
-        <button class="menu-toggle" type="button" commandfor="menu-sheet" command="show-modal" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-sheet">
-          <span class="sr-only">{d.menu}</span>
-          <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
-        </button>
-      </div>
-    </header>
-    {/* Hızlı arama penceresi (bkz. fx.ts). Arama sayfasında çizilmez: orada alan zaten sayfanın başındadır. */}
-    {current !== 'search' && (
-      <dialog id="quick-search" class="qs" aria-label={d.searchLabel} closedby="any">
-        <SearchField locale={locale} id="qs-q" />
-        <div class="qs-out" aria-live="polite"></div>
-      </dialog>
-    )}
-    {/* Dar ekranda menü alttan açılan bir sayfadır: bölümler renkli karolar, sayfalar satırlar, ek sayfalar katlanır bir grup. */}
-    <dialog id="menu-sheet" class="sheet" aria-label={d.menu} closedby="any">
-      <div class="sheet-grip" aria-hidden="true"></div>
-      <div class="sheet-head" style="--i:0">
-        <p class="sheet-label">{d.sections}</p>
-        <button class="sheet-close" type="button" commandfor="menu-sheet" command="close" autofocus><NavIcon name="close" /><span class="sr-only">{d.closeMenu}</span></button>
-      </div>
-      <div class="sheet-body">
-        <nav class="sheet-nav" aria-label={d.menu}>
-          <ul class="sheet-tiles">
-            {sections.map((x, i) => (
-              <li class={toneClass(x.look.tone ?? x.tone)} style={`--i:${i + 1}`}>
-                <a class="sheet-tile" href={x.href} aria-current={x.on ? 'page' : undefined}>
-                  {x.look.icon ? <MenuIcon icon={x.look.icon} class="nav-ic" /> : <NavIcon name={x.icon} />}
-                  <span class="sheet-n">{x.n}<span class="sr-only"> {x.unit(x.n)}</span></span>
-                  <span class="sheet-t">{x.label}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-          <div class="sheet-rows" style={`--i:${sections.length + 1}`}>
-            <ul>
-              {pages.map((key) => (
-                <li class={toneClass(lookOf(key).tone)}><a class="sheet-row" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>{lookOf(key).icon ? <MenuIcon icon={lookOf(key).icon!} class="nav-ic" /> : <NavIcon name={key} />}<span>{navLabel(key)}</span><NavIcon name="chevron" /></a></li>
-              ))}
-              {extraLinks.map((l) => (
-                <li class={toneClass(l.look.tone)}><a class="sheet-row" href={l.url} aria-current={l.on ? 'page' : undefined} {...(l.external ? { target: '_blank', rel: 'noopener' } : {})}>{l.look.icon ? <MenuIcon icon={l.look.icon} class="nav-ic" /> : <NavIcon name="link" />}<span>{l.label}</span><NavIcon name="chevron" /></a></li>
-              ))}
-            </ul>
-            {morePages.length > 0 && (
-              <details class="sheet-more" open={moreOpen}>
-                <summary class="sheet-row"><NavIcon name="more" /><span>{d.morePages}</span><NavIcon name="chevron" /></summary>
-                <ul>
-                  {morePages.map((key) => (
-                    <li class={toneClass(lookOf(key).tone)}><a class="sheet-row" href={path(locale, key)} aria-current={current === key ? 'page' : undefined}>{lookOf(key).icon ? <MenuIcon icon={lookOf(key).icon!} class="nav-ic" /> : <NavIcon name={key} />}<span>{navLabel(key)}</span><NavIcon name="chevron" /></a></li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </div>
-        </nav>
-        <div class="sheet-foot" style={`--i:${sections.length + 2}`}>
-          <button class="sheet-lang theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}>
-            <NavIcon name="auto" /><NavIcon name="sun" /><NavIcon name="moon" /><span class="theme-text">{d.theme}</span>
-          </button>
-          {switcher.map((l) => <a class="sheet-lang" href={l.href} lang={l.code} hreflang={l.code}><NavIcon name="globe" />{l.name}</a>)}
-          {socials.length > 0 && (
-            <ul class="sheet-social" data-src="footer">
-              {socials.map((s) => (
-                <li>
-                  <a href={s.url} data-link={s.id.slice(1)} {...linkAttrs(s.url)} title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon.path} /></svg><span class="sr-only">{s.name}</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    </dialog>
-    <main id="icerik">
-      <slot />
-    </main>
-    {/* Alt bilgi de bir bento: üstte abonelik, altında kimlik, arşiv ve sayfalar karoları, en altta ince bir şerit.
-        Dar ekranda abonelik önde, arşiv 2×2 küçük karo, sayfalar iki sütun; kimlik en alta iner. */}
-    <footer class="wrap site-foot">
-      {footSubscribe && <div class="tile foot-sub tone-write"><Subscribe band id="alt" /></div>}
-      <div class="foot-grid">
-        <div class="tile foot-id">
-          <a class="brand" href={path(locale, 'home')}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{siteName}</a>
-          <p class="foot-tag">{tagline}</p>
-          {socials.length > 0 && (
-            <ul class="foot-social" data-src="footer">
-              {socials.map((s) => (
-                <li>
-                  <a href={s.url} data-link={s.id.slice(1)} {...linkAttrs(s.url)} title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon.path} /></svg><span class="sr-only">{s.name}</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        {sections.length > 0 && (
-          <nav class="tile foot-arsiv" aria-label={d.sections}>
-            <p class="foot-label" aria-hidden="true">{d.sections}</p>
-            <ul>
-              {sections.map((x) => (
-                <li class={toneClass(x.look.tone ?? x.tone)}><a href={x.href} aria-current={x.on ? 'page' : undefined}><MenuMark look={x.look} dot /><span class="foot-t">{x.label}</span><span class="foot-n">{x.n}<span class="sr-only"> {x.unit(x.n)}</span></span></a></li>
-              ))}
-            </ul>
-          </nav>
-        )}
-        {footPages.length > 0 && (
-          <nav class="tile foot-pages" aria-label={d.footerNav}>
-            {/* Dar ekranda katlanır (betik kapalı başlatır); geniş ekranda her zaman açık, başlık yalnızca etikettir. */}
-            <details class="foot-fold" open>
-              <summary class="foot-label"><span>{d.footPages}</span><NavIcon name="chevron" /></summary>
-              <ul>
-                {footPages.map((x) => (
-                  <li class={toneClass(x.look.tone)}><a href={x.href} aria-current={x.on ? 'page' : undefined} {...(x.external ? { target: '_blank', rel: 'noopener' } : {})}><MenuMark look={x.look} />{x.label}</a></li>
-                ))}
-              </ul>
-            </details>
-          </nav>
-        )}
-      </div>
-      <div class="foot-bar">
-        <p class="foot-copy">© {new Date().getFullYear()} {siteName}{look.footer && <span class="foot-note"> · {look.footer}</span>}</p>
-        <ul class="foot-legal">
-          <li><a href={path(locale, 'privacy')}>{d.nav.privacy}</a></li>
-          <li><a href={rss}>{d.rss}</a></li>
-          {switcher.map((l) => <li><a href={l.href} lang={l.code} hreflang={l.code}>{l.name}</a></li>)}
-        </ul>
-        <a class="foot-top" href="#" title={d.backToTop}><span class="foot-top-t">{d.backToTop}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M4 7.5 8 3.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
-      </div>
-    </footer>
-    {/* Adres panele değil API'ye gider; tema rozeti gizlerse önizleme panelden de bitirilebilir. */}
-    {previewed && (
-      <a class="admin-bakim admin-tema" href="/api/admin/theme-preview" rel="nofollow" lang={panelLocale()}>
-        <span class="admin-bakim-dot" aria-hidden="true"></span>{pt('Previewing: {name}', { name: previewed.name })}<span class="admin-tema-end">{pt('End preview')}</span>
-      </a>
-    )}
-    {maintenanceBadge && (
-      <a class="admin-bakim" href={adm('/modules/maintenance')} lang={panelLocale()}>
-        <span class="admin-bakim-dot" aria-hidden="true"></span>{pt('Maintenance mode is on')}<span class="admin-bakim-more">{pt(' · visitors see the maintenance page')}</span>
-      </a>
-    )}
-    <script>
-      import '../scripts/fx.ts';
-    </script>
-    {analyticsToken && (
-      <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: analyticsToken })}></script>
-    )}
-  </body>
-</html>
+    {Head && <Head {...shared} />}
+  </Fragment>
+  {View
+    ? Layout
+      ? <Layout {...shared}><View {...shared} {...data?.()}><slot /></View></Layout>
+      : <main id="icerik"><View {...shared} {...data?.()}><slot /></View></main>
+    : <Frame {frame}><slot /></Frame>}
+</Document>

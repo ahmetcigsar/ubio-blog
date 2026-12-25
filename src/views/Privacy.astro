@@ -1,6 +1,7 @@
 ---
 import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
 import Band from '../components/Band.astro';
 import Prose from '../components/Prose.astro';
 import { t } from '../lib/i18n';
@@ -13,8 +14,10 @@ const d = t(locale);
 const p = privacyText(locale);
 const title = p.title || d.nav.privacy;
 const custom = pageSeo('privacy', Astro.locals.locale);
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Privacy.astro', { eager: true });
 ---
-<Base title={custom.title ?? title} current="privacy" description={custom.description ?? d.privacyDescription} noindex={custom.noindex}>
+<Base {parts} view="privacy" data={() => ({ title, html: renderMarkdown(p.body, { locale }), updated: p.updatedAt })} title={custom.title ?? title} current="privacy" description={custom.description ?? d.privacyDescription} noindex={custom.noindex}>
   <div class="wrap narrow c-privacy">
     <Band title={title} meta={p.updatedAt ? `${d.updatedOn}: ${formatDate(p.updatedAt, locale)}` : undefined} />
     <div class="tile legal reveal">

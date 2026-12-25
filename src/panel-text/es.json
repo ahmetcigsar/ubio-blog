@@ -4931,5 +4931,7 @@
   "Write a name for the version.": "Escribe un nombre para la versión.",
   "Note not found.": "No se encontró la nota.",
   "New note on the draft: {title}": "Nueva nota en el borrador: {title}",
-  "Write a few words first, so there is something to continue.": "Escribe primero unas palabras para que haya algo que continuar."
+  "Write a few words first, so there is something to continue.": "Escribe primero unas palabras para que haya algo que continuar.",
+  "This theme is part of the software and cannot be deleted here.": "Este tema forma parte del programa y no se puede eliminar aquí.",
+  "Code theme": "Tema de código"
 }

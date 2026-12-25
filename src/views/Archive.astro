@@ -2,6 +2,7 @@
 // Bülten arşivi (/bulten, /en/newsletter): panelden yazılıp abonelere gönderilen bültenler, en yenisi üstte.
 // Tek bülten /bulten/<numara> adresinde okunur. Arşiv E-bülten modülünün ayarıyla açılır.
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
 import Band from '../components/Band.astro';
 import Back from '../components/Back.astro';
 import Empty from '../components/Empty.astro';
@@ -22,8 +23,15 @@ const d = t(locale);
 const base = path(locale, 'newsletter');
 const rows = issue ? [] : listArchive(locale);
 const trail = [{ name: d.nav.newsletter, path: base }, ...(issue ? [{ name: issue.subject, path: `${base}/${issue.id}` }] : [])];
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Newsletter.astro', { eager: true });
 ---
 <Base
+  {parts} view="newsletter" data={() => ({
+    title: issue ? issue.subject : d.nav.newsletter, intro: issue ? '' : d.sectionIntro.newsletter, issue: issue ? { date: issue.sentAt, html: renderMarkdown(issue.body, { locale }) } : null,
+    issues: rows.map((r) => ({ href: `${base}/${r.id}`, title: r.subject, text: plainExcerpt(r.body, 160), date: r.sentAt })),
+    back: issue ? { href: base, label: d.nav.newsletter } : null, feed: rows.length ? { href: newsletterFeedPath(locale), label: d.rss } : null, newsletter: newsletterOn(),
+  })}
   title={issue ? issue.subject : d.nav.newsletter}
   description={issue ? plainExcerpt(issue.body, 160) : d.sectionIntro.newsletter}
   current="newsletter"

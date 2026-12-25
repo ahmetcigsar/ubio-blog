@@ -1,0 +1,17 @@
+---
+// Parts of a theme live in a subfolder; only the files at the top of the folder are pages.
+import { formatDate } from '../../../lib/format';
+import type { PostCard } from '../../../lib/theme-views';
+
+interface Props { posts: PostCard[] }
+const { posts } = Astro.props;
+---
+<ul class="list">
+  {posts.map((p) => (
+    <li>
+      <h2><a href={p.href}>{p.title}</a></h2>
+      <p>{p.excerpt}</p>
+      <time datetime={p.date.toISOString()}>{formatDate(p.date, Astro.locals.locale)}</time>
+    </li>
+  ))}
+</ul>

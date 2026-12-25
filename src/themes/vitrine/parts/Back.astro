@@ -1,0 +1,7 @@
+---
+import type { LinkTo } from '../../../lib/theme-views';
+import Icon from './Icon.astro';
+type Props = LinkTo;
+const { href, label } = Astro.props;
+---
+<a class="back" href={href}><Icon name="back" />{label}</a>

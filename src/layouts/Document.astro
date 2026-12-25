@@ -1,0 +1,201 @@
+---
+// Ziyaretçi sayfasının belgesi: <head> (başlık, SEO, paylaşım kartı, yazı tipleri), renk ayarları, yöneticinin rozetleri ve
+// ortak betik. Menü, alt bilgi ve sayfa gövdesi burada değildir: sitenin kendi çerçevesi Frame.astro'dan, kod temasınınki
+// kendi Layout.astro'sundan gelir. Hangisinin çizileceğine Base.astro karar verir.
+import fontLatin from '../assets/fonts/mona-sans-latin.woff2?url';
+import fontTurkish from '../assets/fonts/site-sans-turkish.woff2?url';
+import { adm, isCustomAdmin } from '../lib/admin-path';
+import { defaultLocale, dirOf, path, type Locale } from '../lib/i18n';
+import { regionTag } from '../lib/locale';
+import { toneClass } from '../lib/menu';
+import type { PageProps } from '../lib/page-props';
+import { panelLocale, pt } from '../lib/pt';
+import { fediverseHandle } from '../lib/seo-rules';
+import { listLinks, pageOf, siteIdentity } from '../lib/server/content';
+import { env } from '../lib/server/env';
+import { siteFonts } from '../lib/server/fonts';
+import type { SiteFrame } from '../lib/server/frame';
+import { keyOf } from '../lib/server/keys';
+import { reviewCss } from '../lib/server/reviews';
+import { customMeta, renderTitle, robotsMeta, seoConfig } from '../lib/server/seo-config';
+import { siteMode, type appearance } from '../lib/server/site-settings';
+import { mediaOrigin as storageOrigin } from '../lib/server/storage';
+import type { SiteTheme } from '../lib/server/themes';
+import { webmentionEndpoint, webmentionOn } from '../lib/server/webmention';
+import { describeLink } from '../lib/social';
+import { THEME_COLORS } from '../lib/theme';
+
+interface Props extends PageProps {
+  frame: SiteFrame;
+  look: ReturnType<typeof appearance>;
+  theme: SiteTheme | null;
+  /** Yönetici bu temayı önizliyor (köşedeki rozet). */
+  previewed: SiteTheme | null;
+  /** Sayfayı kod teması çiziyor: sitenin CSS'i yerine `styles` ve temanın kendi dosyası yüklenir. */
+  themed: boolean;
+  /** Sayfanın altlık stil dosyaları, sırasıyla. Parçaların kendi (kapsamlı) stilleri bunlardan sonra gelir. */
+  styles: string[];
+  selfPath: string;
+  /** Sayfanın karşılığı olan diller (hreflang). */
+  alternates: { code: Locale; href: string }[];
+}
+const { title, description, ogTitle, ogDescription, image, current, canonicalPath, ogType, ogPath, article, noindex: pageNoindex = false, ogVersion, imageAlt, jsonLd, seoKind, seoVars, markdownPath, frame, look, theme, previewed, themed, styles, selfPath, alternates } = Astro.props;
+const { locale, d, site: { name: siteName, tagline } } = frame;
+const mediaOrigin = storageOrigin();
+const SPECULATION = JSON.stringify({
+  prerender: [{
+    where: { and: [{ href_matches: '/*' }, { not: { href_matches: [...(isCustomAdmin() ? [] : [`${adm()}*`]), '/api/*', '/og/*', '/*.xml', '/*\\?*(yanit|onay|cik|onizleme)=*'] } }, { not: { selector_matches: '[rel~=nofollow], [target=_blank], [download]' } }] },
+    eagerness: 'moderate',
+  }],
+});
+// Bakım açıkken yönetici siteyi normal görür: unutmasın diye köşede küçük bir rozet (yalnızca oturum açıkken).
+const maintenanceBadge = Astro.locals.admin && siteMode() === 'maintenance';
+const identity = siteIdentity(locale);
+const ground = theme?.bg ?? THEME_COLORS.bg;
+// Özel vurgu rengi: iki tema için ayrı ton (light-dark() tanımayan tarayıcıda da çalışsın diye ayrı kurallarla).
+const tones = look.accentTones;
+const accentCss = tones ? `:root{--own:${tones.light}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--own:${tones.dark}}}:root[data-theme=dark]{--own:${tones.dark}}` : '';
+// Menü ögelerine verilen özel renkler: her renk kendi sınıfıyla (bkz. lib/menu → toneClass).
+const menuCss = look.menuTones.map(({ color, light, dark }) => {
+  const c = `.${toneClass(color)}`;
+  return `${c}{--c:${light}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) ${c}{--c:${dark}}}:root[data-theme=dark] ${c}{--c:${dark}}`;
+}).join('');
+const reviewStyle = reviewCss();
+// Görünüm → Yazı tipleri: seçilen ailelerin @font-face kuralları ve rol değişkenleri (bkz. lib/server/fonts).
+const fonts = siteFonts();
+/** Sayfa sitenin CSS'iyle mi çiziliyor: yazı tipleri yalnızca o zaman önceden yüklenir. */
+const siteCss = !themed || theme?.code?.siteCss === true;
+/** Sitenin kendi yazı tipi (Mona Sans) bu sayfada kullanılıyor mu. */
+const ownFont = siteCss && fonts.usesDefault && !theme?.ownFont;
+// Kod temasının kendi dosyası yalnızca kendi çizdiği sayfalarda yüklenir; diğerlerinde renkleri ve ölçüleri yeter.
+const themeSheet = theme && (!theme.code || themed) ? theme.css : null;
+const desc = description ?? (identity.description || tagline);
+// SEO modülü: başlık şablonu, dizin kuralları, doğrulama kodları (bkz. lib/server/seo-config).
+const seo = seoConfig();
+const titleVars = { title, site: siteName, tagline, ...seoVars };
+const fullTitle = title
+  ? renderTitle(seo.titles[seoKind ?? (article ? 'post' : 'page')], titleVars, seo.separator)
+  : identity.homeTitle || renderTitle('%site% %sep% %tagline%', titleVars, seo.separator);
+// Sayfalamanın 2. ve sonraki sayfaları SEO ayarına göre dizine girmez.
+const noindex = pageNoindex || (seo.noindex.paginated && pageOf(Astro.url, locale) > 1);
+const shareable = Astro.props.shareable ?? !pageNoindex;
+// canonical başka bir sitedeki adres de olabilir (yazının asıl yayımlandığı yer; bkz. SEO paneli).
+const canonical = canonicalPath?.startsWith('http') ? canonicalPath : env.siteUrl + (canonicalPath ?? selfPath);
+const analyticsToken = keyOf('CF_ANALYTICS_TOKEN');
+const abs = (u: string) => (u.startsWith('http') ? u : env.siteUrl + u);
+// Varsayılan dil Türkçe: birden çok dilde bulunan sayfalarda x-default Türkçe sürümü (yoksa bu sayfayı) gösterir.
+const defaultHref = locale === defaultLocale() ? canonical : alternates.find((a) => a.code === defaultLocale())?.href;
+const xDefault = alternates.length && defaultHref ? (defaultHref.startsWith('http') ? defaultHref : env.siteUrl + defaultHref) : null;
+const ogLocale = (code: Locale) => (code === 'en' ? 'en_GB' : regionTag(code).replace('-', '_'));
+// Kapak görseli olmayan sayfalar için sunucuda üretilen paylaşım kartı (bkz. pages/og).
+const ogFor = ogPath ?? selfPath;
+const ogImage = image ?? `/og${ogFor === '/' ? '/index' : ogFor}.png${ogVersion !== undefined ? `?v=${encodeURIComponent(String(ogVersion))}` : ''}`;
+const ld = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
+// X hesabı bağlantılarda varsa paylaşım kartına sahibi olarak yazılır.
+const xHandle = frame.socials.find((s) => s.platform === 'x')?.handle;
+// Fediverse (Mastodon): yazıların bağlantı önizlemesinde yazarın profili gösterilir.
+// Bağlantılar'da tanınmayan bir sitede `/@ad` biçimli profil varsa o kullanılır (tanınan ağlar, örn. Threads, sayılmaz).
+const fediverse = seo.social.fediverse || listLinks().filter((l) => describeLink(l, locale).platform === 'link').map((l) => fediverseHandle(l.url)).find(Boolean) || null;
+const imageSize = image ? Astro.props.imageSize : null;
+const xUser = seo.social.twitter ? `@${seo.social.twitter}` : xHandle ? `@${xHandle.replace(/^@/, '')}` : null;
+---
+<!doctype html>
+<html lang={locale} dir={dirOf(locale)}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <script is:inline define:vars={{ themeDefault: look.theme }}>
+      // Ziyaretçi temayı elle seçtiyse ilk boyamadan önce uygulanır; seçmediyse sitenin varsayılanı (Görünüm → Tema),
+      // o da "sistem" ise işletim sisteminin teması izlenir.
+      try { var t = localStorage.getItem('tema'); if (t !== 'auto' && t !== 'light' && t !== 'dark') t = themeDefault; if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+    </script>
+    {themeSheet && <link rel="preload" href={themeSheet} as="style" />}
+    {fonts.css && <Fragment set:html={`<style data-yazi-tipleri>${fonts.css}</style>`} />}
+    {ownFont && <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />}
+    {/* Türkçe harf alt kümesi: Türkçe sayfada ve site adı ğ, ş, ı… içeriyorsa (başlıktaki ad titremesin) her dilde. */}
+    {ownFont && (locale === 'tr' || /[ğĞşŞİı]/.test(siteName)) && <link rel="preload" href={fontTurkish} as="font" type="font/woff2" crossorigin />}
+    {siteCss && fonts.preload.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
+    {/* Kapaklar ve afişler ayrı alan adından gelir (en büyük görsel çoğu zaman odur): bağlantı erkenden kurulur. */}
+    {mediaOrigin && <link rel="preconnect" href={mediaOrigin} />}
+    {/* Aynı sitedeki bir bağlantının üzerinde durulunca sayfa arka planda hazırlanır; tıklayınca hemen açılır.
+        Panel, API, yanıt ve belirteç taşıyan adresler hariç. Destekleyen tarayıcılarda çalışır, diğerleri yok sayar. */}
+    {!Astro.locals.admin && <script type="speculationrules" set:html={SPECULATION} />}
+    <title>{fullTitle}</title>
+    <meta name="description" content={desc} />
+    <meta name="theme-color" content={ground[0]} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={ground[1]} media="(prefers-color-scheme: dark)" />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href={`/favicon.svg${look.iconVersion ? `?v=${look.iconVersion}` : ''}`} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={`/apple-touch-icon.png${look.iconVersion ? `?v=${look.iconVersion}` : ''}`} />
+    <meta name="robots" content={robotsMeta(noindex, seo)} />
+    {article && <meta name="author" content={siteName} />}
+    {seo.verify.google && <meta name="google-site-verification" content={seo.verify.google} />}
+    {seo.verify.bing && <meta name="msvalidate.01" content={seo.verify.bing} />}
+    {seo.verify.yandex && <meta name="yandex-verification" content={seo.verify.yandex} />}
+    {seo.verify.pinterest && <meta name="p:domain_verify" content={seo.verify.pinterest} />}
+    {seo.verify.baidu && <meta name="baidu-site-verification" content={seo.verify.baidu} />}
+    {customMeta(seo).map((m) => <meta name={m.name} content={m.content} />)}
+    {alternates.map((a) => <link rel="alternate" hreflang={a.code} href={env.siteUrl + a.href} />)}
+    {alternates.length > 0 && <link rel="alternate" hreflang={locale} href={canonical} />}
+    {xDefault && <link rel="alternate" hreflang="x-default" href={xDefault} />}
+    {markdownPath && <link rel="alternate" type="text/markdown" href={env.siteUrl + markdownPath} />}
+    <link rel="alternate" type="application/rss+xml" title={`${siteName} · ${d.nav.posts}`} href={frame.rss.href} />
+    {webmentionOn() && <link rel="webmention" href={webmentionEndpoint()} />}
+    <meta property="og:site_name" content={siteName} />
+    <meta property="og:title" content={ogTitle || title || siteName} />
+    <meta property="og:description" content={ogDescription || desc} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={ogLocale(locale)} />
+    {alternates.map((a) => <meta property="og:locale:alternate" content={ogLocale(a.code)} />)}
+    <meta property="og:type" content={ogType ?? (article ? 'article' : 'website')} />
+    {article && <meta property="article:published_time" content={article.publishedAt.toISOString()} />}
+    {article?.modifiedAt && <meta property="article:modified_time" content={article.modifiedAt.toISOString()} />}
+    {article && <meta property="article:author" content={env.siteUrl + path(locale, 'about')} />}
+    {article?.tags?.map((g) => <meta property="article:tag" content={g} />)}
+    {shareable && <meta property="og:image" content={abs(ogImage)} />}
+    {shareable && !image && <meta property="og:image:width" content="1200" />}
+    {shareable && !image && <meta property="og:image:height" content="630" />}
+    {shareable && imageSize && <meta property="og:image:width" content={String(imageSize.width)} />}
+    {shareable && imageSize && <meta property="og:image:height" content={String(imageSize.height)} />}
+    {shareable && <meta property="og:image:alt" content={imageAlt || (title ? `${title} — ${siteName}` : siteName)} />}
+    <meta name="twitter:card" content={shareable ? 'summary_large_image' : 'summary'} />
+    {xUser && <meta name="twitter:site" content={xUser} />}
+    {xUser && article && <meta name="twitter:creator" content={xUser} />}
+    {fediverse && article && <meta name="fediverse:creator" content={fediverse} />}
+    {ld && <script is:inline type="application/ld+json" set:html={ld} />}
+    <slot name="head" />
+    {/* Son sırada: Astro parçaların kapsamlı stillerini <head>'in sonuna, bunların arkasına ekler. */}
+    {styles.map((href) => <link rel="stylesheet" href={href} />)}
+  </head>
+  <body class={`c-${current ?? 'home'}`}>
+    {/* Parçaların stilleri derlemede <head>'in sonuna eklenir. Onları ezmesi gerekenler bu yüzden burada, gövdenin başında
+        ve şu sırayla durur: tema, paneldeki vurgu rengi, özel CSS. Gövdedeki stil bağlantısı da çizimi bekletir. */}
+    {theme?.code?.vars && <Fragment set:html={`<style>${theme.code.vars}</style>`} />}
+    {themeSheet && <link rel="stylesheet" href={themeSheet} />}
+    {look.accent !== 'write' && <Fragment set:html={`<style>${accentCss}.c-home,.c-posts,.c-write,.c-year,.tone-write{--c:var(--${look.accentTones ? 'own' : look.accent})}</style>`} />}
+    {menuCss && <Fragment set:html={`<style>${menuCss}</style>`} />}
+    {/* İncelemelerin ve puan simgelerinin rengi (Modüller → İncelemeler → Görünüm); yalnızca #rrggbb değerleri. */}
+    {reviewStyle && <Fragment set:html={`<style>${reviewStyle}</style>`} />}
+    {look.cssVersion && <link rel="stylesheet" href={`/custom.css?v=${look.cssVersion}`} />}
+    <a class="skip" href="#icerik">{d.skip}</a>
+    <slot />
+    {/* Adres panele değil API'ye gider; tema rozeti gizlerse önizleme panelden de bitirilebilir. */}
+    {previewed && (
+      <a class="admin-bakim admin-tema" href="/api/admin/theme-preview" rel="nofollow" lang={panelLocale()}>
+        <span class="admin-bakim-dot" aria-hidden="true"></span>{pt('Previewing: {name}', { name: previewed.name })}<span class="admin-tema-end">{pt('End preview')}</span>
+      </a>
+    )}
+    {maintenanceBadge && (
+      <a class="admin-bakim" href={adm('/modules/maintenance')} lang={panelLocale()}>
+        <span class="admin-bakim-dot" aria-hidden="true"></span>{pt('Maintenance mode is on')}<span class="admin-bakim-more">{pt(' · visitors see the maintenance page')}</span>
+      </a>
+    )}
+    <script>
+      import '../scripts/fx.ts';
+    </script>
+    {analyticsToken && (
+      <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: analyticsToken })}></script>
+    )}
+  </body>
+</html>

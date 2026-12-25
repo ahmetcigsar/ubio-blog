@@ -1,0 +1,13 @@
+---
+import SearchField from '../../components/SearchField.astro';
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Grid from './parts/Grid.astro';
+import Mast from './parts/Mast.astro';
+
+type Props = ViewProps<'notFound'>;
+const { title, text, recent } = Astro.props;
+const locale = Astro.locals.locale;
+---
+<Mast title={title} intro={text}><SearchField locale={locale} id="nf-q" class="look-for" /></Mast>
+{recent.length > 0 && <section class="block"><h2 class="title">{t(locale).recentPosts}</h2><Grid posts={recent} level={3} /></section>}

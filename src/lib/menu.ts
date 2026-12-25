@@ -17,6 +17,8 @@ export interface MenuLink extends MenuLook {
   /** Menüden gizli; silinmeden saklanır. */
   off?: boolean;
 }
+/** Ögenin renk sınıfı: bölüm rengi için `tone-write` (tokens.css), özel renk için `tone-x3654f5` (bkz. layouts/Document.astro). */
+export const toneClass = (tone?: string) => (tone ? `tone-${tone.replace('#', 'x')}` : undefined);
 export const MAX_MENU_LINKS = 10;
 export const MAX_MENU_NAME = 40;
 

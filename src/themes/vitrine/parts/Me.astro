@@ -1,0 +1,14 @@
+---
+import Picture from '../../../components/Picture.astro';
+import type { Profile } from '../../../lib/theme-views';
+import type { Social } from '../../../lib/social';
+import Accounts from './Accounts.astro';
+interface Props { profile: Profile; socials?: Social[] }
+const { profile, socials = [] } = Astro.props;
+---
+<section class="me">
+  {profile.avatar && <Picture image={profile.avatar} alt="" sizes="96px" class="face" />}
+  <h2><a href={profile.about}>{profile.name}</a></h2>
+  <p>{profile.tagline}</p>
+  <Accounts items={socials} />
+</section>

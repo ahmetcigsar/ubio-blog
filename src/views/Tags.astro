@@ -2,6 +2,8 @@
 // Bütün etiketler, yazı sayılarıyla. Yazılar sayfasının başlığındaki "Etiketler" bağlantısı buraya gelir.
 import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
+import { tagLinks } from '../lib/server/theme-data';
 import Band from '../components/Band.astro';
 import Back from '../components/Back.astro';
 import Empty from '../components/Empty.astro';
@@ -14,8 +16,11 @@ const d = t(locale);
 const tags = listTags(locale).sort((a, b) => a.label.localeCompare(b.label, locale));
 const self = tagsIndexPath(locale);
 const custom = pageSeo('tags', locale);
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Tags.astro', { eager: true });
 ---
 <Base
+  {parts} view="tags" data={() => ({ title: d.allTags, intro: d.allTagsIntro, tags: tagLinks(locale, tags), back: { href: path(locale, 'posts'), label: d.allPosts } })}
   title={custom.title ?? d.allTags}
   description={custom.description ?? d.allTagsIntro}
   current="posts"

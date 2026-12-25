@@ -2,6 +2,7 @@
 // Bir dosyanın ya da koleksiyonun sayfası: ad, açıklama, dosya bilgileri ve indirme düğmesi. Şifre
 // isteniyorsa önce o adım gösterilir; süresi ya da sınırı dolmuşsa yalnızca durum yazar.
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
 import Back from '../components/Back.astro';
 import Picture from '../components/Picture.astro';
 import Prose from '../components/Prose.astro';
@@ -54,8 +55,10 @@ const older = single?.older ?? [];
 const ZIP_MAX = 0xf0000000;
 const zipTotal = files.reduce((a, f) => a + f.current.size, 0);
 const message = error === 'password' ? d.wrongPassword : error === 'limited' ? d.rateLimited : null;
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Download.astro', { eager: true });
 ---
-<Base title={title} description={plainExcerpt(description) || d.sectionIntro.downloads} noindex={!indexable} altPath={indexable ? (l) => path(l, 'downloads', address.key) : null} langPath={(l) => path(l, 'downloads', address.key)}>
+<Base {parts} view="download" title={title} description={plainExcerpt(description) || d.sectionIntro.downloads} noindex={!indexable} altPath={indexable ? (l) => path(l, 'downloads', address.key) : null} langPath={(l) => path(l, 'downloads', address.key)}>
   <div class="wrap slim c-neutral dl-page">
     {listed && <Back href={path(locale, 'downloads')} label={d.nav.downloads} />}
     <article class="tile dl-tile rise">

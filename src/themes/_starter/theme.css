@@ -1,0 +1,15 @@
+/* Everything here is yours: none of the site's own rules are loaded on the pages this theme draws. The variables (--ink, --bg,
+   --write…) come from theme.json; the hidden helpers (.sr-only, .skip, .hp) are always there. */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.6 ui-sans-serif, system-ui, sans-serif; }
+img, picture { display: block; max-width: 100%; height: auto; }
+a { color: inherit; text-underline-offset: 0.2em; }
+.shell { max-width: 44rem; margin-inline: auto; padding: 2rem 1.25rem 4rem; }
+.top, .bottom { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; align-items: center; }
+.top a, .bottom a { display: inline-flex; align-items: center; min-height: 2.5rem; }
+.top .name { margin-inline-end: auto; font-weight: 700; }
+.top [aria-current] { font-weight: 700; }
+.bottom { margin-top: 4rem; color: var(--ink-2); }
+.list { display: grid; gap: 2rem; margin: 0; padding: 0; list-style: none; }
+.announce { display: flex; justify-content: center; align-items: center; gap: 1rem; padding: 0.5rem 1.25rem; border-bottom: 1px solid var(--line); }
+.announce button { min-width: 2.5rem; min-height: 2.5rem; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }

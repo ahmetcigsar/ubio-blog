@@ -4931,5 +4931,7 @@
   "Write a name for the version.": "バージョンの名前を入力してください。",
   "Note not found.": "メモが見つかりません。",
   "New note on the draft: {title}": "下書きへの新しいメモ: {title}",
-  "Write a few words first, so there is something to continue.": "続きを書けるよう、先に少し書いてください。"
+  "Write a few words first, so there is something to continue.": "続きを書けるよう、先に少し書いてください。",
+  "This theme is part of the software and cannot be deleted here.": "このテーマはソフトウェアの一部のため、ここでは削除できません。",
+  "Code theme": "コードテーマ"
 }

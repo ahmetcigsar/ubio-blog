@@ -1,0 +1,34 @@
+---
+// The opening: one large, two small and one wide picture. With fewer posts the pictures share the space (data-count).
+import Picture from '../../../components/Picture.astro';
+import type { PostCard, Profile } from '../../../lib/theme-views';
+import Cover from './Cover.astro';
+import Icon from './Icon.astro';
+import Meta from './Meta.astro';
+
+interface Props { posts: PostCard[]; profile: Profile }
+const { posts, profile } = Astro.props;
+const role = (i: number) => (i === 0 ? 'shot-lead' : posts.length === 4 && i < 3 ? 'shot-small' : 'wide');
+const SIZES = { 'shot-lead': '(width < 64rem) 100vw, 620px', 'shot-small': '(width < 64rem) 50vw, 310px', wide: '(width < 64rem) 100vw, 620px' };
+---
+<section class="mosaic" data-count={posts.length}>
+  {posts.map((post, i) => {
+    const kind = role(i);
+    return (
+      <article class:list={['shot', kind]}>
+        <Cover post={post} sizes={SIZES[kind]} eager priority={i === 0} />
+        {post.category && <a class="topic" href={post.category.href}>{post.category.label}</a>}
+        <div class="shot-text">
+          <h2><a class="whole" href={post.href}>{post.title}</a></h2>
+          {kind !== 'shot-small' && <p class="lede">{post.excerpt}</p>}
+          {kind !== 'shot-small' && (
+            <Meta post={post}>
+              {i === 0 && <span class="by">{profile.avatar && <Picture image={profile.avatar} alt="" sizes="32px" class="face" />}{profile.name}</span>}
+            </Meta>
+          )}
+        </div>
+        {kind === 'shot-small' && <span class="nook end" aria-hidden="true"><span class="disc"><Icon name="arrow" /></span></span>}
+      </article>
+    );
+  })}
+</section>

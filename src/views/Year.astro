@@ -2,6 +2,8 @@
 // Yıl özeti: o yıl yazılanlar.
 import { trailLd } from '../lib/server/seo';
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
+import { postCards } from '../lib/server/theme-data';
 import Band from '../components/Band.astro';
 import Rows from '../components/Rows.astro';
 import { t, path } from '../lib/i18n';
@@ -14,8 +16,11 @@ const locale = Astro.locals.locale;
 const d = t(locale);
 const years = activeYears(locale);
 const s = yearSummary(year, locale);
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Year.astro', { eager: true });
 ---
 <Base
+  {parts} view="year" data={() => ({ year, title: `${d.yearInReview} ${year}`, intro: d.yearIntro({ year: String(year) }), years: years.map((y) => ({ href: path(locale, 'year', String(y)), label: String(y), current: y === year })), posts: postCards(locale, s.posts) })}
   title={`${d.yearInReview} ${year}`}
   description={d.yearIntro({ year: String(year) })}
   current="year"

@@ -1,0 +1,60 @@
+---
+import MenuIcon from '../../components/NavIcon.astro';
+import Picture from '../../components/Picture.astro';
+import Share from '../../components/Share.astro';
+import Subscribe from '../../components/Subscribe.astro';
+import { compact } from '../../lib/social';
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Accounts from './parts/Accounts.astro';
+import Icon from './parts/Icon.astro';
+
+type Props = ViewProps<'links'>;
+const { profile, socials, followers, items, share, vcard } = Astro.props;
+const locale = Astro.locals.locale;
+const d = t(locale);
+---
+<div class="card-page" data-src="links">
+  <header class="me">
+    {profile.avatar && <Picture image={profile.avatar} alt="" eager sizes="112px" class="face" />}
+    <h1>{profile.name}</h1>
+    <p>{profile.tagline}</p>
+    <Accounts items={socials} from="links" />
+    {followers > 0 && <p><b>{compact(followers, locale)}</b> {d.totalFollowers}</p>}
+  </header>
+  <ul class="doors">
+    {items.map((x) =>
+      x.type === 'heading' ? <li><h2 class="title">{x.title}</h2></li>
+      : x.type === 'subscribe' ? <li class="paper"><Subscribe compact id="baglantilar" /></li>
+      : x.type === 'embed' ? (
+        <li class="prose">
+          <figure class={`embed embed-${x.kind}`} data-embed={x.src} data-title={x.service} style={x.height ? `--embed-h:${x.height}px` : undefined}>
+            <a class="embed-play" href={x.url} data-link={x.id} target="_blank" rel="noopener">
+              {x.thumb && <img src={x.thumb} alt="" loading="lazy" decoding="async" />}
+              <span class="embed-button"><span aria-hidden="true">▶</span> {x.label}, {x.service}</span>
+            </a>
+            <figcaption><b>{x.title}</b> {d.embed.notice({ service: x.service })}</figcaption>
+          </figure>
+        </li>
+      ) : (
+        <li class={x.cls}>
+          <a class:list={['door', { featured: x.featured }]} href={x.href} {...x.attrs}>
+            <span class="door-mark">
+              {x.image ? <Picture image={x.image} alt="" sizes="64px" />
+                : x.nav ? <MenuIcon name={x.nav} />
+                : x.icon ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d={x.icon} fill="currentColor" /></svg>
+                : <Icon name="arrow" />}
+            </span>
+            <span class="door-text"><strong>{x.title}{x.isNew && <em>{d.newBadge}</em>}</strong>{x.note && <span>{x.note}</span>}</span>
+            <Icon name="arrow" />
+          </a>
+        </li>
+      ))}
+  </ul>
+  {(share || vcard) && (
+    <div class="share">
+      {share && <Share title={profile.name} url={share} />}
+      {vcard && <a class="btn ghost small" href={vcard} download>{d.saveContact}</a>}
+    </div>
+  )}
+</div>

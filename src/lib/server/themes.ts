@@ -1,6 +1,9 @@
-// Stil temaları: başkalarının hazırladığı, yalnızca görünümü değiştiren paketler (.zip). İçinde theme.json (kimlik, renkler,
-// ölçüler) ve isteğe bağlı olarak theme.css, preview.*, images/ ve fonts/ bulunur; betik, HTML ya da sunucu kodu bulunamaz.
-// Temaların değiştirebileceği adlar: lib/theme. CSS denetimi: theme-css.
+// Temalar iki türdür:
+//   - Stil teması: başkalarının hazırladığı, yalnızca görünümü değiştiren paket (.zip). İçinde theme.json (kimlik, renkler,
+//     ölçüler) ve isteğe bağlı olarak theme.css, preview.*, images/ ve fonts/ bulunur; betik, HTML ya da sunucu kodu bulunamaz.
+//     Değiştirebileceği adlar: lib/theme. CSS denetimi: theme-css.
+//   - Kod teması: depoda duran ve siteyle derlenen tema (bkz. code-themes); sayfaların HTML'ini de kendisi yazar.
+// Etkinleştirme, önizleme ve listeleme ikisi için ortaktır.
 import { createHash } from 'node:crypto';
 import type { APIContext } from 'astro';
 import { asc, eq, sql } from 'drizzle-orm';
@@ -8,6 +11,7 @@ import { db, memo, schema } from '../../db';
 import { pt } from '../pt';
 import { HOME_BLOCKS, HOME_LIMITS, HOME_SIZES, HOME_STYLES, isPostBlock, THEME_COLORS, type HomeBlock } from '../theme';
 import { getSettings, setSetting } from './content';
+import { CODE_PREFIX, codeThemeFiles, type CodeThemeFiles } from './code-themes';
 import { checkCss, contrastWarnings, isColor, isColorName, isSafeValue, isValueName, ThemeError, variablesCss, type Colors, type Values } from './theme-css';
 import { unzip } from './zip';
 
@@ -73,7 +77,7 @@ export function readTheme(zip: Uint8Array): ThemePackage {
   }
   if (pack.size > THEME_LIMITS.files) throw new ThemeError(pt('A theme can have at most {max} files.', { max: THEME_LIMITS.files }));
 
-  const manifest = readManifest(pack.get('theme.json'));
+  const manifest = readManifest(json(pack.get('theme.json')));
   const files: ThemeFile[] = [];
   for (const [name, data] of pack) {
     if (!ASSET.test(name)) continue;
@@ -101,13 +105,16 @@ export function readTheme(zip: Uint8Array): ThemePackage {
   return { manifest, css, hash: hash.digest('hex').slice(0, 12), files, warnings: contrastWarnings(manifest.colors) };
 }
 
-function readManifest(data: Buffer | undefined): ThemeManifest {
-  let m: Record<string, unknown> | null = null;
+function json(data: Buffer | undefined): unknown {
   try {
-    m = JSON.parse(utf8(data!));
+    return JSON.parse(utf8(data!));
   } catch {
-    // aşağıda bildirilir
+    return null; // readManifest bildirir
   }
+}
+
+function readManifest(raw: unknown): ThemeManifest {
+  const m = raw as Record<string, unknown> | null;
   if (!m || typeof m !== 'object' || Array.isArray(m)) throw new ThemeError(pt('theme.json is missing or could not be read.'));
   const invalid = (field: string) => new ThemeError(pt('theme.json: “{field}” is missing or not valid.', { field: field.slice(0, 60) }));
   if (typeof m.format === 'number' && m.format > FORMAT) throw new ThemeError(pt('This theme was made for a newer version of the software. Update the site first.'));
@@ -181,6 +188,33 @@ function readHome(v: unknown, invalid: (field: string) => ThemeError, unknown: (
   });
 }
 
+// --- Kod temaları ---
+
+export interface CodeTheme {
+  dir: string;
+  /** Renklerin ve ölçülerin CSS'i. Temanın çizmediği sayfalarda sitenin kendi görünümüne de uygulanır. */
+  vars: string;
+  /** Temanın çizdiği sayfalarda sitenin CSS'inden ne yüklenir: hiçbiri, yazı metninin görünümü ya da hepsi. */
+  siteCss: false | 'prose' | true;
+}
+/** Klasördeki temayı okur. theme.json ZIP temanınkiyle aynıdır; `format` ve `id` yazılmaz (kimlik klasörün adıdır). */
+export function readCodeTheme({ dir, manifest: raw }: CodeThemeFiles): ThemeManifest & Pick<CodeTheme, 'siteCss'> {
+  const { siteCss = false, home: _, ...rest } = raw;
+  if (siteCss !== false && siteCss !== true && siteCss !== 'prose') throw new ThemeError(pt('theme.json: “{field}” is missing or not valid.', { field: 'siteCss' }));
+  return { ...readManifest({ ...rest, format: FORMAT, id: dir.replace(/^_/, '') }), siteCss };
+}
+/** Derlemeye giren kod temaları. Okunamayan tema siteyi durdurmaz, listeye girmez; tests/code-themes.test.ts bunu yakalar. */
+let codeList: { files: CodeThemeFiles; manifest: ReturnType<typeof readCodeTheme> }[] | undefined;
+const codeThemes = () =>
+  (codeList ??= codeThemeFiles().flatMap((files) => {
+    try {
+      return [{ files, manifest: readCodeTheme(files) }];
+    } catch (e) {
+      console.error(`[themes] src/themes/${files.dir}: ${(e as Error).message}`);
+      return [];
+    }
+  }));
+
 // --- Saklama ---
 
 /** Paketi denetleyip kaydeder; aynı kimlikli tema varsa yerine geçer. Etkinleştirmez. */
@@ -205,10 +239,15 @@ export type ThemeRow = ReturnType<typeof listThemes>[number];
 export function listThemes() {
   const active = activeThemeId();
   const previews = new Map(db.select({ theme: themeFiles.theme, name: themeFiles.name }).from(themeFiles).where(sql`substr(${themeFiles.name}, 1, 8) = 'preview.'`).all().map((f) => [f.theme, f.name]));
-  return db.select({ id: themes.id, manifest: themes.manifest, hash: themes.hash, updatedAt: themes.updatedAt }).from(themes).orderBy(asc(themes.id)).all().map((t) => {
+  const installed = db.select({ id: themes.id, manifest: themes.manifest, hash: themes.hash, updatedAt: themes.updatedAt }).from(themes).orderBy(asc(themes.id)).all().map((t) => {
     const preview = previews.get(t.id);
-    return { ...(JSON.parse(t.manifest) as ThemeManifest), updatedAt: t.updatedAt, active: t.id === active, preview: preview ? fileUrl(t.id, t.hash, preview) : null };
+    return { ...(JSON.parse(t.manifest) as ThemeManifest), updatedAt: t.updatedAt as Date | null, active: t.id === active, preview: preview ? fileUrl(t.id, t.hash, preview) : null, builtIn: false };
   });
+  const code = codeThemes().map(({ files, manifest: { siteCss: _, ...m } }) => {
+    const id = CODE_PREFIX + files.dir;
+    return { ...m, id, updatedAt: null, active: id === active, preview: files.preview, builtIn: true };
+  });
+  return [...code, ...installed];
 }
 
 /** Etkin temanın kimliği; tema silinmişse ya da hiç seçilmemişse null (sitenin kendi görünümü). */
@@ -216,7 +255,7 @@ export const activeThemeId = () => siteTheme()?.id ?? null;
 
 /** Temayı etkinleştirir; null sitenin kendi görünümüne döner. */
 export function activateTheme(id: string | null) {
-  if (id !== null && !db.select({ id: themes.id }).from(themes).where(eq(themes.id, id)).get()) throw new ThemeError(pt('This theme is not installed.'), 404);
+  if (id !== null && !siteTheme(id)) throw new ThemeError(pt('This theme is not installed.'), 404);
   setSetting('activeTheme', id ?? '');
 }
 
@@ -224,6 +263,7 @@ export function activateTheme(id: string | null) {
 export const themeName = (id: string) => siteTheme(id)?.name ?? id;
 
 export function deleteTheme(id: string) {
+  if (id.startsWith(CODE_PREFIX)) throw new ThemeError(pt('This theme is part of the software and cannot be deleted here.'));
   if (id === activeThemeId()) throw new ThemeError(pt('The active theme cannot be deleted. Switch to another one first.'));
   db.transaction((tx) => {
     tx.delete(themeFiles).where(eq(themeFiles.theme, id)).run();
@@ -239,8 +279,8 @@ export const THEME_PREVIEW_COOKIE = 'tema_onizleme';
 export interface SiteTheme {
   id: string;
   name: string;
-  /** Stil dosyasının adresi. */
-  css: string;
+  /** Stil dosyasının adresi; kod temasının dosyası olmayabilir. */
+  css: string | null;
   /** Temanın değiştirdiği renkler (açık, koyu). */
   colors: Colors;
   /** Sayfa zemini (açık, koyu): tarayıcı çubuğunun rengi ve özel vurgu renginin karşıtlığı buna göredir. */
@@ -249,16 +289,24 @@ export interface SiteTheme {
   ownFont: boolean;
   /** Temanın ana sayfa düzeni; null: sitenin kendi düzeni. */
   home: HomeBlock[] | null;
+  /** Kod teması; ZIP temada null. */
+  code: CodeTheme | null;
 }
 const cache = new Map<string, { stamp: string; at: number; value: SiteTheme | null }>();
 /** Sayfalara uygulanacak tema. `id` verilmezse etkin olan; yoksa null. */
 export function siteTheme(id = getSettings().activeTheme): SiteTheme | null {
   if (!id) return null;
+  if (id.startsWith(CODE_PREFIX)) {
+    const found = codeThemes().find((t) => CODE_PREFIX + t.files.dir === id);
+    if (!found) return null;
+    const { files, manifest: { name, colors, values, siteCss } } = found;
+    return { id, name, colors, css: files.css, bg: colors.bg ?? THEME_COLORS.bg, ownFont: Boolean(values.font), home: null, code: { dir: files.dir, vars: variablesCss(colors, values), siteCss } };
+  }
   return memo(cache, id, () => {
     const row = db.select({ manifest: themes.manifest, hash: themes.hash }).from(themes).where(eq(themes.id, id)).get();
     if (!row) return null;
     const { name, colors, values, home } = JSON.parse(row.manifest) as ThemeManifest;
-    return { id, name, colors, css: fileUrl(id, row.hash, 'theme.css'), bg: colors.bg ?? THEME_COLORS.bg, ownFont: Boolean(values.font), home: home ?? null };
+    return { id, name, colors, css: fileUrl(id, row.hash, 'theme.css'), bg: colors.bg ?? THEME_COLORS.bg, ownFont: Boolean(values.font), home: home ?? null, code: null };
   });
 }
 

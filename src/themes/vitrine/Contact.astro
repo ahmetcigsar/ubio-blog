@@ -1,0 +1,49 @@
+---
+import Turnstile from '../../components/Turnstile.astro';
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Mast from './parts/Mast.astro';
+
+type Props = ViewProps<'contact'>;
+const { frame, title, intro, form, sent, error, values, fields, topics, links } = Astro.props;
+const d = t(Astro.locals.locale);
+const flag = (name: string) => (fields.includes(name) ? { 'aria-invalid': 'true' as const, 'aria-describedby': 'm-err' } : {});
+---
+<div class:list={['contact-page', { 'no-links': !links.length }]}>
+  <div class="contact-side">
+    <Mast title={title} intro={intro} />
+    {links.length > 0 && (
+      <section aria-labelledby="else">
+        <h2 class="title" id="else">{d.elsewhere}</h2>
+        <ul class="places" data-src="contact">
+          {links.map((s) => <li><a href={s.url} rel="me noopener" data-link={s.id.slice(1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon.path} /></svg><span>{s.name}</span>{s.handle && <small>{s.handle}</small>}</a></li>)}
+        </ul>
+      </section>
+    )}
+  </div>
+  {form ? (
+    <div class="paper">
+      {sent ? <p class="notice" role="status">{d.messageSent}</p> : (
+        <form method="post" class="stack">
+          {error && <p id="m-err" class="notice error" role="alert">{error}</p>}
+          <div class="field"><label for="m-name">{d.name}</label><input id="m-name" name="name" value={values.name} {...flag('name')} required minlength="2" maxlength="80" autocomplete="name" /></div>
+          <div class="field"><label for="m-email">{d.email}</label><input id="m-email" name="email" type="email" value={values.email} {...flag('email')} required maxlength="200" autocomplete="email" /></div>
+          {topics.length > 0 && (
+            <div class="field">
+              <label for="m-topic">{d.topic}</label>
+              <select id="m-topic" name="topic">
+                <option value="">{d.topicNone}</option>
+                {topics.map((x) => <option value={x.value} selected={values.topic === x.value}>{x.label}</option>)}
+              </select>
+            </div>
+          )}
+          <div class="field"><label for="m-body">{d.message}</label><textarea id="m-body" name="body" {...flag('body')} required minlength="5" maxlength="6000" rows="8">{values.body}</textarea></div>
+          <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+          <Turnstile />
+          <p class="fine">{d.messagePrivacy} <a href={frame.privacy.href}>{frame.privacy.label}</a></p>
+          <button class="btn" type="submit">{d.sendMessage}</button>
+        </form>
+      )}
+    </div>
+  ) : links.length === 0 && <div class="paper nothing"><p>{d.contactOff}</p><a class="button" href={frame.site.home}>{d.backHome}</a></div>}
+</div>

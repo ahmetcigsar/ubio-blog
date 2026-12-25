@@ -2,6 +2,8 @@
 
 A theme changes how the public site looks: colours, fonts, sizes, styling and, if it wants, the layout of the home page. It is a ZIP file with a short description, optional CSS, images and fonts. It contains no code, so it cannot read data, add features or change the admin panel.
 
+A ZIP theme always works on top of the site's own HTML and CSS. To draw the pages yourself, with your own HTML, menu and scripts, make a [code theme](code-themes.md).
+
 Themes are managed under **Appearance → Theme → Themes**. An uploaded theme is not used until it is activated, and **Preview** shows it only to you. **Ubio Theme** is the design that comes with the site; activating it goes back to the original look. Content, settings and the theme's files are separate, so switching themes loses nothing.
 
 ## Make a theme
@@ -174,7 +176,6 @@ The upload names the line of the first problem.
 - **The site's own font is variable.** Mona Sans has weights from 200 to 900 and widths from 75% to 125% (`font-stretch`), so a theme can look different without bringing a font.
 - **Use `light-dark()` for colours in CSS,** because visitors can choose light or dark themselves.
 - **Use logical properties** such as `margin-inline-start`. The site also runs right to left.
-- **Do not put a thick coloured line on one side of a box.** On rounded corners it bends into a notch. The site's own notices, quotes and callouts use an even border and a light tint; keep it that way in a theme.
 - **Below 40rem the home page uses a plainer layout** without tile backgrounds. Put tile backgrounds inside `@media (width >= 40rem)`.
 - **A menu that does not fit** turns into the menu button, so wide fonts are safe.
 - **Leave focus outlines visible,** and put movement inside `@media (prefers-reduced-motion: no-preference)`.
@@ -194,6 +195,6 @@ Include the licence of every font and image, and use only those that allow redis
 
 - The admin panel and setup wizard
 - Share images, emails and the maintenance page
-- The structure of pages other than the home page: a theme can restyle and hide parts, not add them
+- The structure of pages other than the home page: a theme can restyle and hide parts, not add them (a [code theme](code-themes.md) can)
 
 Pages are cached, so visitors can see the old look for about five minutes after a change, or longer if a service in front of the site caches pages.

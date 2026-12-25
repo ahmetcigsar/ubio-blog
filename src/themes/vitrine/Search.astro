@@ -1,0 +1,27 @@
+---
+import SearchField from '../../components/SearchField.astro';
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Lines from './parts/Lines.astro';
+import Mast from './parts/Mast.astro';
+
+type Props = ViewProps<'search'>;
+const { title, query, searched, message, tags, posts, pages, downloads, recent, topTags } = Astro.props;
+const locale = Astro.locals.locale;
+const d = t(locale);
+const groups = searched
+  ? [{ id: 'posts', label: d.nav.posts, items: posts }, { id: 'pages', label: d.footPages, items: pages }, { id: 'files', label: d.nav.downloads, items: downloads }]
+  : [{ id: 'recent', label: d.recentPosts, items: recent }];
+const words = searched ? tags : topTags;
+---
+<Mast title={title}><SearchField locale={locale} id="q" value={query} class="look-for" /></Mast>
+<div id="s-out">
+  {message && <p class="found" role="status">{message}</p>}
+  {words.length > 0 && <nav aria-label={d.tags}><ul class="words">{words.map((x) => <li><a href={x.href}>{x.label}</a></li>)}</ul></nav>}
+  {groups.map((g) => g.items.length > 0 && (
+    <section class="block" aria-labelledby={`s-${g.id}`}>
+      <h2 class="title" id={`s-${g.id}`}>{g.label}</h2>
+      <Lines items={g.items} />
+    </section>
+  ))}
+</div>

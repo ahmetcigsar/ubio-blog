@@ -14,6 +14,8 @@
 import { readingOptions } from '../lib/server/site-settings';
 import { pageSeo, resolveSeo, type ResolvedSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
+import { pagerData, postCards } from '../lib/server/theme-data';
 import Band from '../components/Band.astro';
 import Back from '../components/Back.astro';
 import Empty from '../components/Empty.astro';
@@ -132,8 +134,15 @@ const root = category ? reviewRootOf(category) : null;
 const columns = asTable && root ? root.criteria.slice(0, 6) : [];
 const readers = asTable && readerRatingsOn();
 const views = asTable ? pg.rows.map((row) => ({ row, view: reviewView(locale, row, row.review)! })) : [];
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Reviews.astro', { eager: true });
 ---
 <Base
+  {parts} view="reviews" data={() => ({
+    title, intro: description, reviews: postCards(locale, pg.rows), pager: pagerData(locale, link(base), pg), total: unfiltered.length, average: avgText && `${avgText}${suffix}`,
+    categories: chips.map((c) => ({ href: reviewCategoryPath(locale, c), label: reviewCategoryTitle(c, locale), current: c.id === category?.id, count: counts.get(c.id) ?? 0 })),
+    back: category || collection ? up : null, feed: { href: feed.href, label: d.rss },
+  })}
   title={pg.page > 1 ? `${custom.title ?? title} · ${d.page} ${pg.page}` : custom.title ?? title}
   seoKind={category ? 'tag' : 'page'}
   description={description}

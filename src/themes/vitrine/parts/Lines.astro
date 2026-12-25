@@ -1,0 +1,26 @@
+---
+// A compact list: a small picture when there is one, the title, a line of text and the date.
+import Picture from '../../../components/Picture.astro';
+import { formatDate } from '../../../lib/format';
+import type { PostCard, TextLink } from '../../../lib/theme-views';
+
+interface Props { items: (PostCard | TextLink)[]; numbered?: boolean; current?: string; label?: string }
+const { items, numbered = false, label } = Astro.props;
+const Tag = numbered ? 'ol' : 'ul';
+---
+<Tag class:list={['lines', { numbered }]} aria-label={label}>
+  {items.map((x) => {
+    const cover = 'cover' in x ? x.cover : null;
+    const text = 'excerpt' in x ? null : x.text;
+    return (
+      <li>
+        {cover && <span class="line-shot"><Picture image={cover} alt="" sizes="96px" /></span>}
+        <span class="line-text">
+          <a class="whole" href={x.href}>{x.title}</a>
+          {text && <span class="line-more">{text}</span>}
+        </span>
+        {x.date && <time datetime={x.date.toISOString()}>{formatDate(x.date, Astro.locals.locale)}</time>}
+      </li>
+    );
+  })}
+</Tag>

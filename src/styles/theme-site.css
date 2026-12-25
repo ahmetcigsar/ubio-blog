@@ -1,0 +1,2 @@
+/* Kod temasının altına sitenin bütün CSS'i (theme.json → "siteCss": true). */
+@import './site.css' layer(site);

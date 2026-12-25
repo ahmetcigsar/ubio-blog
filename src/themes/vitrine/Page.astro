@@ -1,0 +1,44 @@
+---
+import DraftNotes from '../../components/DraftNotes.astro';
+import Prose from '../../components/Prose.astro';
+import { formatDate } from '../../lib/format';
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Back from './parts/Back.astro';
+import Lines from './parts/Lines.astro';
+import Mast from './parts/Mast.astro';
+import Toc from './parts/Toc.astro';
+
+type Props = ViewProps<'page'>;
+const { title, intro, updated, cover, html, lang, toc, wide, up, children, draft, locked, notes } = Astro.props;
+const locale = Astro.locals.locale;
+const d = t(locale);
+---
+{draft && <p class="notice" role="status">{draft}</p>}
+<Mast title={title} intro={intro} image={cover} lang={lang}>
+  {up && <Back slot="top" {...up} />}
+  {updated && <p class="meta"><span>{d.updatedOn}: <time datetime={updated.toISOString()}>{formatDate(updated, locale)}</time></span></p>}
+</Mast>
+{locked ? (
+  <form method="post" class="paper stack lock">
+    <h2>{d.pageLocked}</h2>
+    <p>{d.privateText}</p>
+    {locked.error && <p class="notice error" role="alert">{locked.error}</p>}
+    <div class="field"><label for="page-p">{d.sitePassword}</label><input id="page-p" name="password" type="password" required autocomplete="off" /></div>
+    <button class="btn" type="submit">{d.download.unlock}</button>
+  </form>
+) : (
+  <div class:list={['reading', { alone: !toc.length, full: wide }]}>
+    <div class="reading-main">
+      {(html.trim() || !children.length) && (
+        <div class="paper">
+          {toc.length > 0 && <Toc toc={toc} fold />}
+          {html.trim() ? <Prose html={html} lang={lang} /> : <p>{d.pageEmpty}</p>}
+        </div>
+      )}
+      {notes && <DraftNotes {...notes} />}
+      {children.length > 0 && <nav aria-labelledby="below"><h2 class="title" id="below">{d.subpages}</h2><Lines items={children} /></nav>}
+    </div>
+    {toc.length > 0 && <aside class="rail"><div class="rail-in"><Toc toc={toc} /></div></aside>}
+  </div>
+)}

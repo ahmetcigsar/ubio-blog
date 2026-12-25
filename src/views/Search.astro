@@ -1,6 +1,8 @@
 ---
 // Arama: yazılarda, sayfalarda ve İndirilenler'de. Betik gerekmez; form GET ile çalışır.
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
+import { postCards, tagLinks } from '../lib/server/theme-data';
 import Band from '../components/Band.astro';
 import SearchField from '../components/SearchField.astro';
 import Rows from '../components/Rows.astro';
@@ -21,8 +23,14 @@ const searched = res.terms.length > 0;
 // Sorgu yokken gösterilen başlangıç noktaları.
 const recent = searched ? [] : listPosts(locale, { limit: 4, stream: true });
 const topTags = searched ? [] : listTags(locale).slice(0, 12);
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Search.astro', { eager: true });
 ---
-<Base title={searched ? `${res.query} · ${d.nav.search}` : d.nav.search} description={d.sectionIntro.search} current="search" altPath={null} langPath={(l) => path(l, 'search')} noindex>
+<Base {parts} view="search" data={() => ({
+    title: d.nav.search, query: res.query, searched, total, tags: tagLinks(locale, res.tags), posts: postCards(locale, res.posts.map((x) => x.row)),
+    message: limited ? d.rateLimited : searched ? (total === 0 ? d.searchNone({ q: res.query }) : d.searchCount({ n: total })) : q.trim() ? d.searchHint : null,
+    pages: res.pages.map((p) => ({ href: p.path, title: p.title, text: p.snippet })), downloads: res.downloads, recent: postCards(locale, recent), topTags: tagLinks(locale, topTags),
+  })} title={searched ? `${res.query} · ${d.nav.search}` : d.nav.search} description={d.sectionIntro.search} current="search" altPath={null} langPath={(l) => path(l, 'search')} noindex>
   <div class="wrap c-neutral">
     {/* Arama alanı sayfanın en üstünde: başlığın hemen altında, ilk ekranda. */}
     <Band title={d.nav.search} intro={searched ? undefined : d.sectionIntro.search}>

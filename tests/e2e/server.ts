@@ -20,7 +20,7 @@ export default async function setup(project: TestProject) {
   // Örnek içerik: göçler veritabanı açılınca uygulanır.
   execSync('node --experimental-strip-types tests/e2e/seed.ts', { env: { ...process.env, DATABASE_PATH: seed, E2E_SESSION_TOKEN: token }, stdio: 'inherit' });
 
-  const site = await startSite(dir, { APP_SECRET: 'e2e-secret', GSC_SERVICE_ACCOUNT: '', CF_EMAIL_API_TOKEN: '', TURNSTILE_SITE_KEY: '', TURNSTILE_SECRET_KEY: '', TURNSTILE_OFF: '1' }, seed);
+  const site = await startSite(dir, { APP_SECRET: 'e2e-secret', GSC_SERVICE_ACCOUNT: '', CF_EMAIL_API_TOKEN: '', TURNSTILE_SITE_KEY: '', TURNSTILE_SECRET_KEY: '', TURNSTILE_OFF: '1', CODE_THEME_SAMPLES: '1' }, seed);
   project.provide('url', site.url);
   project.provide('dbPath', site.dbPath);
   project.provide('token', token);

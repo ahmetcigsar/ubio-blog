@@ -1,0 +1,23 @@
+---
+import Picture from '../../components/Picture.astro';
+import Prose from '../../components/Prose.astro';
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Accounts from './parts/Accounts.astro';
+
+type Props = ViewProps<'about'>;
+const { title, html, lang, image, socials } = Astro.props;
+---
+<div class:list={['about', { bare: !image }]}>
+  {image && (
+    <div class="portrait">
+      <Picture image={image} priority sizes="(width < 64rem) 100vw, 500px" />
+      {socials.length > 0 && <div class="nook start"><Accounts items={socials} from="about" /></div>}
+    </div>
+  )}
+  <div class="about-text">
+    <h1>{title}</h1>
+    {html ? <Prose html={html} lang={lang} /> : <p>{t(Astro.locals.locale).pageEmpty}</p>}
+    {!image && <Accounts items={socials} from="about" />}
+  </div>
+</div>

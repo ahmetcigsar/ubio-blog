@@ -1,0 +1,188 @@
+---
+// Sitenin kendi çerçevesi: üst menü, mobil menü sayfası, hızlı arama penceresi ve alt bilgi. Verisi: lib/server/frame. Kod
+// teması kendi çerçevesini çiziyorsa (src/themes/<ad>/Layout.astro) bu bileşen hiç kullanılmaz.
+import Announcement from '../components/Announcement.astro';
+import MenuIcon from '../components/MenuIcon.astro';
+import MenuMark from '../components/MenuMark.astro';
+import NavIcon from '../components/NavIcon.astro';
+import SearchField from '../components/SearchField.astro';
+import Subscribe from '../components/Subscribe.astro';
+import { nativeName, type Locale } from '../lib/i18n';
+import { toneClass } from '../lib/menu';
+import type { SiteFrame } from '../lib/server/frame';
+import { linkAttrs } from '../lib/social';
+
+interface Props { frame: SiteFrame }
+const { frame } = Astro.props;
+const { locale, d, site, sections, pages, links, more, footer, socials, languages: switcher } = frame;
+const short = (code: Locale) => code.split('-')[0]!.toUpperCase();
+---
+<Announcement frame={frame} />
+<header class="site-head">
+  <div class="head-bar">
+    <a class="brand" href={frame.site.home}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{site.name}</a>
+    <nav class="site-nav" aria-label={d.menu}>
+      <ul class="nav-list">
+        {sections.map((x) => (
+          <li data-key={x.key} class={toneClass(x.tone)}><a href={x.href} aria-current={x.current ? 'page' : undefined}><MenuMark look={x} dot />{x.label}<span class="nav-n" aria-hidden="true">{x.count}</span></a></li>
+        ))}
+        {sections.length > 0 && pages.length + links.length > 0 && <li class="nav-sep" role="none" aria-hidden="true"></li>}
+        {pages.map((x) => (
+          <li data-key={x.key} class={toneClass(x.tone)}><a href={x.href} aria-current={x.current ? 'page' : undefined}><MenuMark look={x} />{x.label}</a></li>
+        ))}
+        {links.map((x) => (
+          <li data-key={x.key} class={toneClass(x.tone)}><a href={x.href} aria-current={x.current ? 'page' : undefined} {...(x.external ? { target: '_blank', rel: 'noopener' } : {})}><MenuMark look={x} />{x.label}</a></li>
+        ))}
+      </ul>
+    </nav>
+    {/* Arama bir alan gibi görünür; ⌘K / Ctrl K kısayolu arama sayfasını açar (bkz. fx.ts). */}
+    <a class="head-search" href={frame.search.href} aria-current={frame.search.current ? 'page' : undefined} title={d.searchLabel} aria-keyshortcuts="Meta+K Control+K">
+      <NavIcon name="search" /><span class="head-search-t" aria-hidden="true">{d.nav.search}</span><kbd class="head-kbd" aria-hidden="true">⌘K</kbd><span class="sr-only">{d.searchLabel}</span>
+    </a>
+    <div class="head-group">
+      <button class="head-ic theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}>
+        <NavIcon name="auto" /><NavIcon name="sun" /><NavIcon name="moon" /><span class="sr-only theme-text">{d.theme}</span>
+      </button>
+      {switcher.length === 1 && (
+        <a class="lang-switch" href={switcher[0]!.href} lang={switcher[0]!.code} hreflang={switcher[0]!.code} title={switcher[0]!.name}><span aria-hidden="true">{short(switcher[0]!.code)}</span><span class="sr-only">{switcher[0]!.name}</span></a>
+      )}
+      {switcher.length > 1 && (
+        <>
+          <button class="lang-switch" type="button" popovertarget="lang-menu" title={d.languages}><span aria-hidden="true">{short(locale)}</span><span class="sr-only">{d.languages}</span></button>
+          <ul id="lang-menu" class="lang-menu" popover aria-label={d.languages}>
+            <li><span class="on" aria-current="true" lang={locale}>{nativeName(locale)}</span></li>
+            {switcher.map((l) => <li><a href={l.href} lang={l.code} hreflang={l.code}>{l.name}</a></li>)}
+          </ul>
+        </>
+      )}
+    </div>
+    <button class="menu-toggle" type="button" commandfor="menu-sheet" command="show-modal" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu-sheet">
+      <span class="sr-only">{d.menu}</span>
+      <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
+    </button>
+  </div>
+</header>
+{/* Hızlı arama penceresi (bkz. fx.ts). Arama sayfasında çizilmez: orada alan zaten sayfanın başındadır. */}
+{!frame.search.current && (
+  <dialog id="quick-search" class="qs" aria-label={d.searchLabel} closedby="any">
+    <SearchField locale={locale} id="qs-q" />
+    <div class="qs-out" aria-live="polite"></div>
+  </dialog>
+)}
+{/* Dar ekranda menü alttan açılan bir sayfadır: bölümler renkli karolar, sayfalar satırlar, ek sayfalar katlanır bir grup. */}
+<dialog id="menu-sheet" class="sheet" aria-label={d.menu} closedby="any">
+  <div class="sheet-grip" aria-hidden="true"></div>
+  <div class="sheet-head" style="--i:0">
+    <p class="sheet-label">{d.sections}</p>
+    <button class="sheet-close" type="button" commandfor="menu-sheet" command="close" autofocus><NavIcon name="close" /><span class="sr-only">{d.closeMenu}</span></button>
+  </div>
+  <div class="sheet-body">
+    <nav class="sheet-nav" aria-label={d.menu}>
+      <ul class="sheet-tiles">
+        {sections.map((x, i) => (
+          <li class={toneClass(x.tone)} style={`--i:${i + 1}`}>
+            <a class="sheet-tile" href={x.href} aria-current={x.current ? 'page' : undefined}>
+              {x.icon ? <MenuIcon icon={x.icon} class="nav-ic" /> : <NavIcon name={x.key} />}
+              <span class="sheet-n">{x.count}<span class="sr-only"> {x.unit}</span></span>
+              <span class="sheet-t">{x.label}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <div class="sheet-rows" style={`--i:${sections.length + 1}`}>
+        <ul>
+          {pages.map((x) => (
+            <li class={toneClass(x.tone)}><a class="sheet-row" href={x.href} aria-current={x.current ? 'page' : undefined}>{x.icon ? <MenuIcon icon={x.icon} class="nav-ic" /> : <NavIcon name={x.key} />}<span>{x.label}</span><NavIcon name="chevron" /></a></li>
+          ))}
+          {links.map((x) => (
+            <li class={toneClass(x.tone)}><a class="sheet-row" href={x.href} aria-current={x.current ? 'page' : undefined} {...(x.external ? { target: '_blank', rel: 'noopener' } : {})}>{x.icon ? <MenuIcon icon={x.icon} class="nav-ic" /> : <NavIcon name="link" />}<span>{x.label}</span><NavIcon name="chevron" /></a></li>
+          ))}
+        </ul>
+        {more.length > 0 && (
+          <details class="sheet-more" open={more.some((x) => x.current)}>
+            <summary class="sheet-row"><NavIcon name="more" /><span>{d.morePages}</span><NavIcon name="chevron" /></summary>
+            <ul>
+              {more.map((x) => (
+                <li class={toneClass(x.tone)}><a class="sheet-row" href={x.href} aria-current={x.current ? 'page' : undefined}>{x.icon ? <MenuIcon icon={x.icon} class="nav-ic" /> : <NavIcon name={x.key} />}<span>{x.label}</span><NavIcon name="chevron" /></a></li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
+    </nav>
+    <div class="sheet-foot" style={`--i:${sections.length + 2}`}>
+      <button class="sheet-lang theme-toggle" type="button" hidden data-label={d.theme} data-auto={d.themeNames.auto} data-light={d.themeNames.light} data-dark={d.themeNames.dark}>
+        <NavIcon name="auto" /><NavIcon name="sun" /><NavIcon name="moon" /><span class="theme-text">{d.theme}</span>
+      </button>
+      {switcher.map((l) => <a class="sheet-lang" href={l.href} lang={l.code} hreflang={l.code}><NavIcon name="globe" />{l.name}</a>)}
+      {socials.length > 0 && (
+        <ul class="sheet-social" data-src="footer">
+          {socials.map((s) => (
+            <li>
+              <a href={s.url} data-link={s.id.slice(1)} {...linkAttrs(s.url)} title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon.path} /></svg><span class="sr-only">{s.name}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  </div>
+</dialog>
+<main id="icerik">
+  <slot />
+</main>
+{/* Alt bilgi de bir bento: üstte abonelik, altında kimlik, arşiv ve sayfalar karoları, en altta ince bir şerit.
+    Dar ekranda abonelik önde, arşiv 2×2 küçük karo, sayfalar iki sütun; kimlik en alta iner. */}
+<footer class="wrap site-foot">
+  {frame.subscribe && <div class="tile foot-sub tone-write"><Subscribe band id="alt" /></div>}
+  <div class="foot-grid">
+    <div class="tile foot-id">
+      <a class="brand" href={frame.site.home}><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{site.name}</a>
+      <p class="foot-tag">{site.tagline}</p>
+      {socials.length > 0 && (
+        <ul class="foot-social" data-src="footer">
+          {socials.map((s) => (
+            <li>
+              <a href={s.url} data-link={s.id.slice(1)} {...linkAttrs(s.url)} title={s.name} style={s.color ? `--brand:${s.color};--brand-on:#fff` : undefined}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d={s.icon.path} /></svg><span class="sr-only">{s.name}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+    {sections.length > 0 && (
+      <nav class="tile foot-arsiv" aria-label={d.sections}>
+        <p class="foot-label" aria-hidden="true">{d.sections}</p>
+        <ul>
+          {sections.map((x) => (
+            <li class={toneClass(x.tone)}><a href={x.href} aria-current={x.current ? 'page' : undefined}><MenuMark look={x} dot /><span class="foot-t">{x.label}</span><span class="foot-n">{x.count}<span class="sr-only"> {x.unit}</span></span></a></li>
+          ))}
+        </ul>
+      </nav>
+    )}
+    {footer.length > 0 && (
+      <nav class="tile foot-pages" aria-label={d.footerNav}>
+        {/* Dar ekranda katlanır (betik kapalı başlatır); geniş ekranda her zaman açık, başlık yalnızca etikettir. */}
+        <details class="foot-fold" open>
+          <summary class="foot-label"><span>{d.footPages}</span><NavIcon name="chevron" /></summary>
+          <ul>
+            {footer.map((x) => (
+              <li class={toneClass(x.tone)}><a href={x.href} aria-current={x.current ? 'page' : undefined} {...(x.external ? { target: '_blank', rel: 'noopener' } : {})}><MenuMark look={x} />{x.label}</a></li>
+            ))}
+          </ul>
+        </details>
+      </nav>
+    )}
+  </div>
+  <div class="foot-bar">
+    <p class="foot-copy">© {frame.year} {site.name}{frame.note && <span class="foot-note"> · {frame.note}</span>}</p>
+    <ul class="foot-legal">
+      <li><a href={frame.privacy.href}>{frame.privacy.label}</a></li>
+      <li><a href={frame.rss.href}>{frame.rss.label}</a></li>
+      {switcher.map((l) => <li><a href={l.href} lang={l.code} hreflang={l.code}>{l.name}</a></li>)}
+    </ul>
+    <a class="foot-top" href="#" title={d.backToTop}><span class="foot-top-t">{d.backToTop}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M4 7.5 8 3.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
+  </div>
+</footer>

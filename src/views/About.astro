@@ -1,6 +1,7 @@
 ---
 import { pageSeo } from '../lib/server/page-seo';
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
 import Picture from '../components/Picture.astro';
 import Band from '../components/Band.astro';
 import Prose from '../components/Prose.astro';
@@ -22,8 +23,10 @@ const fallback = rowLocale !== locale;
 const title = row?.page.title || d.nav.about;
 const custom = pageSeo('about', locale);
 const socials = listLinks('about').map((l) => describeLink(l, locale, d.emailLabel)).filter(isSocial);
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/About.astro', { eager: true });
 ---
-<Base title={custom.title ?? title} noindex={custom.noindex} current="about" canonicalPath={fallback && isLocale(rowLocale) ? path(rowLocale, 'about') : undefined} langPath={(l) => path(l, 'about')} jsonLd={profileLd(locale, [{ name: title, path: path(locale, 'about') }])} description={custom.description ?? (row ? plainExcerpt(row.page.body, 160) : undefined)} ogVersion={row ? `${row.page.updatedAt.getTime()}-${row.page.imageId ?? ''}` : undefined}>
+<Base {parts} view="about" data={() => ({ title, html: row?.page.body ? renderMarkdown(row.page.body, { locale: rowLocale }) : '', lang: fallback ? rowLocale : undefined, image: row?.image ?? null, socials })} title={custom.title ?? title} noindex={custom.noindex} current="about" canonicalPath={fallback && isLocale(rowLocale) ? path(rowLocale, 'about') : undefined} langPath={(l) => path(l, 'about')} jsonLd={profileLd(locale, [{ name: title, path: path(locale, 'about') }])} description={custom.description ?? (row ? plainExcerpt(row.page.body, 160) : undefined)} ogVersion={row ? `${row.page.updatedAt.getTime()}-${row.page.imageId ?? ''}` : undefined}>
   <div class:list={['wrap c-about', { narrow: !row?.image }]}>
     <Band title={title}>
       {!row?.image && socials.length > 0 && <SocialList class="quiet" items={socials} locale={locale} mode="icons" from="about" />}

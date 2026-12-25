@@ -4931,5 +4931,7 @@
   "Write a name for the version.": "Sürüme bir ad yazın.",
   "Note not found.": "Not bulunamadı.",
   "New note on the draft: {title}": "Taslağa yeni not: {title}",
-  "Write a few words first, so there is something to continue.": "Önce birkaç kelime yazın ki sürdürülecek bir şey olsun."
+  "Write a few words first, so there is something to continue.": "Önce birkaç kelime yazın ki sürdürülecek bir şey olsun.",
+  "This theme is part of the software and cannot be deleted here.": "Bu tema yazılımın parçasıdır, buradan silinemez.",
+  "Code theme": "Kod teması"
 }

@@ -1,6 +1,8 @@
 ---
 // Yazı serileri: aynı "Seri" adını taşıyan yazılar (en az iki), yayın sırasıyla. Yazıdaki seri kutusu buraya bağlanır.
 import Base from '../layouts/Base.astro';
+import type { ThemeParts } from '../lib/theme-parts';
+import { postCards } from '../lib/server/theme-data';
 import Band from '../components/Band.astro';
 import Back from '../components/Back.astro';
 import Empty from '../components/Empty.astro';
@@ -13,8 +15,11 @@ const locale = Astro.locals.locale;
 const d = t(locale);
 const series = listSeries(locale);
 const self = seriesIndexPath(locale);
+/** Kod temalarının bu sayfaya yazdığı görünüm (bkz. lib/theme-views). */
+const parts: ThemeParts = import.meta.glob('/src/themes/*/Series.astro', { eager: true });
 ---
 <Base
+  {parts} view="series" data={() => ({ title: d.allSeries, intro: d.allSeriesIntro, series: series.map((s) => ({ name: s.name, slug: s.slug, posts: postCards(locale, s.rows) })), back: { href: path(locale, 'posts'), label: d.allPosts } })}
   title={d.allSeries}
   description={d.allSeriesIntro}
   current="posts"

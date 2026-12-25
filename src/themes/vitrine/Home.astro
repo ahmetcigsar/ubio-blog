@@ -1,0 +1,99 @@
+---
+import Picture from '../../components/Picture.astro';
+import Stars from '../../components/Stars.astro';
+import { t } from '../../lib/i18n';
+import type { ViewProps } from '../../lib/theme-views';
+import Cover from './parts/Cover.astro';
+import Icon from './parts/Icon.astro';
+import Me from './parts/Me.astro';
+import Meta from './parts/Meta.astro';
+import Mosaic from './parts/Mosaic.astro';
+import Story from './parts/Story.astro';
+
+type Props = ViewProps<'home'>;
+const { profile, lead, posts, total, more, popular, reviews, categories, tags, socials } = Astro.props;
+const d = t(Astro.locals.locale);
+
+const all = lead ? [lead, ...posts] : posts;
+const top = all.slice(0, 4);
+const rest = all.slice(4, 14);
+// Every fifth card, starting with the third, is as wide as the list. A card that would stand alone in its row is wide too.
+let open = false;
+const cards = rest.map((post, i) => {
+  const alone = !open && (i === rest.length - 1 || (i + 1) % 5 === 2);
+  const wide = !open && (i % 5 === 2 || alone);
+  open = wide ? false : !open;
+  return { post, wide };
+});
+const shelf = categories.filter((c) => c.cover);
+---
+<h1 class="sr-only">{profile.name}: {profile.tagline}</h1>
+{top.length > 0 && <Mosaic posts={top} profile={profile} />}
+
+{shelf.length > 1 && (
+  <section class="shelf" aria-labelledby="shelf-title">
+    <h2 class="title" id="shelf-title">{d.categories}</h2>
+    <ul>
+      {shelf.map((c) => (
+        <li>
+          <a href={c.href}>
+            <Picture image={c.cover!} alt="" sizes="200px" />
+            <span class="shelf-name">{c.label}</span>
+            <span class="shelf-count">{c.count}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+<div class="columns">
+  {cards.length > 0 && (
+    <section class="feed" aria-labelledby="feed-title">
+      <h2 class="title" id="feed-title">{d.recentPosts}</h2>
+      <div class="stories">{cards.map((c) => <Story post={c.post} wide={c.wide} />)}</div>
+      {total > top.length + rest.length && <a class="button" href={more.href}>{more.label}<Icon name="arrow" /></a>}
+    </section>
+  )}
+
+  <aside class="side">
+    <Me profile={profile} socials={socials} />
+    {popular.length > 0 && (
+      <section>
+        <h2 class="title">{d.popularPosts}</h2>
+        <ol class="most">
+          {popular.slice(0, 5).map((post) => (
+            <li>
+              <Cover post={post} sizes="96px" />
+              <div>
+                <h3><a class="whole" href={post.href}>{post.title}</a></h3>
+                <Meta post={post} />
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+    )}
+    {tags.length > 0 && (
+      <section>
+        <h2 class="title">{d.tags}</h2>
+        <ul class="words">{tags.slice(0, 12).map((g) => <li><a href={g.href}>{g.label}</a></li>)}</ul>
+      </section>
+    )}
+  </aside>
+</div>
+
+{reviews.length > 0 && (
+  <section class="block" aria-labelledby="reviews-title">
+    <h2 class="title" id="reviews-title">{d.nav.reviews}</h2>
+    <ul class="scores">
+      {reviews.slice(0, 4).map((post) => (
+        <li>
+          <Cover post={post} sizes="(width < 48rem) 45vw, 300px" />
+          <h3><a class="whole" href={post.href}>{post.title}</a></h3>
+          {post.rating && <Stars {...post.rating} label={d.review.rating} />}
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
