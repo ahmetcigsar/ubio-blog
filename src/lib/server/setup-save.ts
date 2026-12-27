@@ -11,6 +11,8 @@ import { changeDefaultLanguage } from './languages';
 import { saveModule } from './modules';
 import { moduleDef } from '../modules';
 import { captchaConfig, chooseCaptcha } from './providers';
+import { addSampleContent, canAddSamples, removeSampleContent } from './sample-content';
+import { activateTheme } from './themes';
 
 /** Adımdaki hata; metni iletiler dosyasındaki anahtardır. */
 export class SetupError<K extends string = string> extends Error {
@@ -56,6 +58,20 @@ export async function saveSite(form: FormData) {
   setSetting('timeZone', zone);
   setSetting(settingKey('tagline', defaultLocale()), text(form, 'tagline', 200));
   if (avatar) setSetting('avatar', avatar);
+}
+
+/** Tema ve istenirse örnek içerik. Adıma geri dönülüp işaret kaldırılırsa eklenen örnekler silinir; ana dil değiştiyse
+ *  örnekler yeni dilde yeniden eklenir (bkz. sample-content). */
+export async function saveLook(form: FormData) {
+  if (form.has('theme')) activateTheme(text(form, 'theme', 80) || null);
+  if (form.get('sample') !== 'on') return void (await removeSampleContent());
+  if (!canAddSamples()) return;
+  try {
+    await addSampleContent();
+  } catch (err) {
+    console.error('[setup] sample content:', err);
+    throw new SetupError<'sampleFailed'>('sampleFailed');
+  }
 }
 
 /** Görünen kategoriler, açık özellikler ve formların bot koruması. */

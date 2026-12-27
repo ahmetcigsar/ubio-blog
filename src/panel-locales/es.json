@@ -73,6 +73,17 @@
       "avatarFailed": "No se pudo subir la imagen. Prueba con otro archivo de hasta 25 MB.",
       "failed": "No se pudieron guardar los cambios. Inténtalo de nuevo."
     },
+    "look": {
+      "title": "Elige un aspecto",
+      "intro": "El contenido es el mismo elijas lo que elijas. Puedes cambiar el tema cuando quieras en Apariencia.",
+      "theme": "Tema",
+      "ubioHint": "Una portada tranquila hecha de recuadros: tu perfil, tus artículos y tus enlaces.",
+      "vitrineHint": "Una revista de fotos: imágenes grandes, categorías con imagen y tarjetas redondeadas.",
+      "start": "Para empezar",
+      "sample": "Añadir contenido de muestra",
+      "sampleHint": "Ocho artículos con imágenes en cuatro categorías, para que veas enseguida un sitio terminado. Los visitantes también los ven hasta que los elimines con un clic.",
+      "sampleFailed": "No se pudo añadir el contenido de muestra. Inténtalo de nuevo o continúa sin él."
+    },
     "content": {
       "title": "Qué incluye tu sitio",
       "intro": "Desactiva lo que no necesites. No se borra nada y puedes volver a activarlo cuando quieras.",
@@ -109,7 +120,9 @@
       "backup": "Haz copia de la carpeta de datos",
       "backupHint": "Contiene la base de datos y tus imágenes.",
       "languages": "Añade otro idioma",
-      "languagesHint": "Los visitantes podrán cambiar de idioma."
+      "languagesHint": "Los visitantes podrán cambiar de idioma.",
+      "sample": "Elimina el contenido de muestra",
+      "sampleHint": "Cuando tengas artículos propios. El botón está en la página Resumen."
     }
   }
 }

@@ -75,7 +75,7 @@ describe('kurulum sihirbazı', () => {
     expect(await html(`/admin/setup?token=${token}&lang=tr`)).toContain('Dilinizi seçin');
     expect(await (await post('/admin/setup', { intent: 'language', lang: 'tr', token: 'yanlis' })).text()).toContain('süresi dolmuş');
     expect(to(await post('/admin/setup', { intent: 'language', lang: 'tr', token }))).toBe('/admin/setup?step=sign-in');
-    expect(JSON.parse(settings().setup!)).toEqual({ done: 1, locale: 'tr' });
+    expect(JSON.parse(settings().setup!)).toEqual({ done: 1, steps: 5, locale: 'tr' });
     const mine = new Map(jar);
     jar.clear();
     expect(await (await post('/admin/setup', { intent: 'language', lang: 'tr', token })).text()).toContain('süresi dolmuş');
@@ -142,10 +142,10 @@ describe('kurulum sihirbazı', () => {
     expect(bad).toContain('value="Yazılar"');
     expect(settings().name).toBeUndefined();
 
-    expect(to(await send({ language: 'es', tagline: 'Mis textos' }))).toBe('/admin/setup?step=content');
+    expect(to(await send({ language: 'es', tagline: 'Mis textos' }))).toBe('/admin/setup?step=look');
     // Geri dönülüp dil değiştirilir: önceki dil kapanır, eski tanıtım cümlesi kalmaz.
     expect(await html('/admin/setup?step=site')).toMatch(/<option value="es"[^>]* selected/);
-    expect(to(await send({ tagline: '' }))).toBe('/admin/setup?step=content');
+    expect(to(await send({ tagline: '' }))).toBe('/admin/setup?step=look');
     expect(settings()).toMatchObject({ name: 'Ada', timeZone: 'Asia/Tokyo', siteLocale: 'tr', formerLocales: '' });
     expect(sql('select code from languages where enabled = 1')).toEqual([{ code: 'tr' }]);
     const cookies = new Map(jar);
@@ -155,6 +155,35 @@ describe('kurulum sihirbazı', () => {
     expect(home).not.toContain('Mis textos');
     for (const [k, v] of cookies) jar.set(k, v);
   });
+
+  it('görünüm: tema seçilir, örnek içerik eklenir; geri dönülüp işaret kaldırılınca silinir', async () => {
+    const page = await html('/admin/setup');
+    expect(page).toContain('Görünümü seçin');
+    expect(page).toMatch(/name="theme" value(="")? checked/);
+    expect(page).toContain('value="code:vitrine"');
+    expect(page).toMatch(/name="sample"[^>]* checked/);
+    const send = (data: Record<string, string>) => post('/admin/setup?step=look', { intent: 'look', ...data });
+    const titles = () => sql<{ title: string }>('select title from post_translations').map((r) => r.title);
+
+    expect(to(await send({ theme: 'code:vitrine', sample: 'on' }))).toBe('/admin/setup?step=content');
+    expect(titles()).toHaveLength(8);
+    expect(titles()).toContain('Yeni sitenize hoş geldiniz');
+    const home = await html('/');
+    expect(home).toContain('Yeni sitenize hoş geldiniz');
+    const cover = /src="([^"]+\.(?:webp|avif))"/.exec(home)![1]!;
+    expect((await req(cover.replace(site.url, ''))).status).toBe(200);
+    expect(await html('/yazilar/kategori/mutfak')).toContain('On dakikada narenciye salatası');
+    // Hiçbiri yeni yayımlanmış sayılmaz: duyuru ve bildirim kuyruğu boştur.
+    expect(sql('select id from posts where announce = 1 or live_at is null')).toEqual([]);
+
+    expect(await html('/admin/setup?step=look')).toMatch(/value="code:vitrine" checked/);
+    expect(to(await send({ theme: '' }))).toBe('/admin/setup?step=content');
+    expect(titles()).toEqual([]);
+    expect(sql('select id from post_categories')).toEqual([]);
+    expect(await html('/admin/setup?step=look')).not.toMatch(/name="sample"[^>]* checked/);
+    expect(to(await send({ theme: '', sample: 'on' }))).toBe('/admin/setup?step=content');
+    expect(titles()).toHaveLength(8);
+  }, 90_000);
 
   it('içerik: kapatılanlar sitede görünmez, formlar seçilen korumayla açılır', async () => {
     const page = await html('/admin/setup');
@@ -180,7 +209,19 @@ describe('kurulum sihirbazı', () => {
     expect(await html('/admin/setup?step=site')).toContain('Siteniz hazır');
     await post('/admin/setup?step=site', { intent: 'site', name: 'Başka', timeZone: 'UTC' });
     expect(settings().name).toBe('Ada');
+    expect(done).toContain('Örnek içeriği silin');
     expect((await req('/admin')).status).toBe(200);
+  });
+
+  it('örnek içerik Özet sayfasından tek istekle silinir', async () => {
+    expect(await html('/admin')).toContain('Sitede örnek içerik var');
+    expect((await fetch(`${site.url}/api/admin/sample-content`, { method: 'DELETE', headers: { origin: site.url, 'content-type': 'application/json' }, body: '{}' })).status).toBe(401);
+    expect(sql('select id from posts')).toHaveLength(8);
+    const res = await req('/api/admin/sample-content', { method: 'DELETE' });
+    expect(await res.json()).toEqual({ removed: 8, kept: 0 });
+    for (const t of ['posts', 'post_categories', 'images', 'redirects']) expect(sql(`select 1 from ${t}`), t).toEqual([]);
+    expect(await html('/admin')).not.toContain('Sitede örnek içerik var');
+    expect(sql("select id from audit_log where action = 'ornek-sil'")).toHaveLength(1);
   });
 
   it('panel sihirbazda seçilen dilde açılır; dili Diller sayfasından değişir', async () => {

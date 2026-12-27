@@ -10,6 +10,13 @@ export const filesLocation = () => 'Cloudflare R2';
 /** R2'de disk yoktur: yer sınırı bilinmez. */
 export const diskSpace = async (): Promise<{ free: number; total: number } | null> => null;
 
+/** Siteyle derlenen bir dosyanın içeriği (ASSETS); adresi `?url` ile alınmıştır. */
+export async function readBundled(url: string): Promise<Uint8Array> {
+  const res = await site().env.ASSETS.fetch(new URL(url, 'https://assets.local').href);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
 export async function putFile(key: string, body: Uint8Array, contentType: string) {
   if (!valid(key)) return false;
   await bucket().put(key, body, { httpMetadata: { contentType } });

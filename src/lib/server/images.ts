@@ -487,6 +487,9 @@ export interface ImageUse { label: string; href?: string; fixed?: boolean; place
 export type MediaPlace = 'post' | 'page' | 'link' | 'download' | 'newsletter' | 'site';
 export const MEDIA_PLACES: MediaPlace[] = ['post', 'page', 'link', 'download', 'newsletter', 'site'];
 
+/** Eklenen örnek içeriğin listesini tutan ayar (bkz. sample-content). */
+export const SAMPLE_KEY = 'sampleContent';
+
 /** Görsel kimliğinden kullanıldığı yerlere: yazılar, kayıtlar, sayfalar, profil, eski sürümler, bültenler ve
  *  ayarlar. Kullanılmayan görselleri bulmak ve medya kütüphanesinde "nerede kullanılıyor" göstermek için. */
 const usageCache = new Map<string, { stamp: string; at: number; value: Map<string, ImageUse[]> }>();
@@ -566,8 +569,8 @@ function buildUsage() {
   for (const r of db.select({ postId: schema.postAutosaves.postId, data: schema.postAutosaves.data }).from(schema.postAutosaves).all()) bare(r.data, post(r.postId, pt('unsaved changes')));
   for (const r of db.select({ pageId: schema.sitePageAutosaves.pageId, data: schema.sitePageAutosaves.data }).from(schema.sitePageAutosaves).all()) bare(r.data, sitePage(r.pageId, pt('unsaved changes')));
   for (const r of db.select({ key: schema.settings.key, value: schema.settings.value }).from(schema.settings).all()) {
-    // Sağlık denetiminin sonucu görsel kimlikleri taşır; kullanım değildir.
-    if (r.key === HEALTH_KEY) continue;
+    // Sağlık denetiminin sonucu ve örnek içeriğin listesi görsel kimlikleri taşır; kullanım değildir.
+    if (r.key === HEALTH_KEY || r.key === SAMPLE_KEY) continue;
     // Site ayarlarındaki profil görseli düz kimlik olarak durur.
     if (r.key === 'avatar') {
       const use: ImageUse = { label: pt('Profile picture'), href: adm('/site?section=identity'), fixed: true, place: 'site' };

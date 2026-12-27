@@ -21,7 +21,9 @@ import Hero from '../../components/admin/dashboard/Hero.astro';
 import Glance from '../../components/admin/dashboard/Glance.astro';
 import Stats from '../../components/admin/dashboard/Stats.astro';
 import LiveVisitors from '../../components/admin/dashboard/LiveVisitors';
+import SampleCard from '../../components/admin/dashboard/SampleCard';
 import { liveVisitors } from '../../lib/server/live';
+import { sampleContent } from '../../lib/server/sample-content';
 
 const now = new Date();
 const ago = (d: Date) => {
@@ -64,6 +66,7 @@ const critical = issues.filter((i) => i.tone === 'destructive').map(({ key, labe
 // Yarım kalan taslak: son 30 günde üstünde çalışılan en yeni taslak.
 const draft = latestDraft();
 const stats = overview();
+const sample = sampleContent();
 const today = new Intl.DateTimeFormat(panelTag(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: timeZone() }).format(now);
 ---
 <Admin title={pt('{greeting}, {name}', { greeting, name: firstName })} current="ozet" bare>
@@ -95,6 +98,7 @@ const today = new Intl.DateTimeFormat(panelTag(), { weekday: 'long', day: 'numer
 
       <TodoCard client:load items={todo} total={counts.open} issues={critical} />
       <Glance data={stats} />
+      {sample && <SampleCard client:load posts={sample.posts} />}
     </div>
     <Stats data={stats} pages={pageTable(7, pageNamer(), 6)}>
       <LiveVisitors client:load compact initial={liveVisitors()} />

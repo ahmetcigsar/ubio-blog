@@ -4933,5 +4933,11 @@
   "New note on the draft: {title}": "Nueva nota en el borrador: {title}",
   "Write a few words first, so there is something to continue.": "Escribe primero unas palabras para que haya algo que continuar.",
   "This theme is part of the software and cannot be deleted here.": "Este tema forma parte del programa y no se puede eliminar aquí.",
-  "Code theme": "Tema de código"
+  "Code theme": "Tema de código",
+  "Sample content deleted": "Contenido de muestra eliminado",
+  "This site shows sample content": "Este sitio muestra contenido de muestra",
+  "Visitors see {n} sample {n|post|posts}. Edit them to try things out, or delete them when you have your own.": "Los visitantes ven {n} {n|artículo|artículos} de muestra. Edítalos para probar o elimínalos cuando tengas los tuyos.",
+  "Delete sample content": "Eliminar el contenido de muestra",
+  "Delete the sample content?": "¿Eliminar el contenido de muestra?",
+  "{n} sample {n|post is|posts are} deleted for good, with comments, categories and pictures that only they use. Posts you have edited and everything you added yourself stay.": "Se {n|elimina|eliminan} para siempre {n} {n|artículo|artículos} de muestra, con sus comentarios y con las categorías e imágenes que nadie más usa. Los artículos que has editado y todo lo que has añadido se quedan."
 }

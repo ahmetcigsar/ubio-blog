@@ -73,6 +73,17 @@
       "avatarFailed": "The picture could not be uploaded. Try another file of up to 25 MB.",
       "failed": "Your changes could not be saved. Try again."
     },
+    "look": {
+      "title": "Choose a look",
+      "intro": "The content stays the same whichever you choose. You can change the theme at any time under Appearance.",
+      "theme": "Theme",
+      "ubioHint": "A calm home page made of boxes: your profile, your posts and your links.",
+      "vitrineHint": "A photo magazine: large pictures, category tiles and rounded cards.",
+      "start": "Start",
+      "sample": "Add sample content",
+      "sampleHint": "Eight posts with pictures in four categories, so that you see a finished site at once. Visitors see them too, until you delete them with one click.",
+      "sampleFailed": "The sample content could not be added. Try again, or continue without it."
+    },
     "content": {
       "title": "What your site includes",
       "intro": "Switch off what you don’t need. Nothing is deleted, and you can switch it back on at any time.",
@@ -109,7 +120,9 @@
       "backup": "Back up the data folder",
       "backupHint": "It holds the database and your pictures.",
       "languages": "Add another language",
-      "languagesHint": "Visitors can then switch between languages."
+      "languagesHint": "Visitors can then switch between languages.",
+      "sample": "Delete the sample content",
+      "sampleHint": "When you have posts of your own. The button is on the Overview page."
     }
   }
 }

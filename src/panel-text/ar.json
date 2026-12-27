@@ -4933,5 +4933,11 @@
   "New note on the draft: {title}": "ملاحظة جديدة على المسودة: {title}",
   "Write a few words first, so there is something to continue.": "اكتب بضع كلمات أولًا ليكون هناك ما يُستكمل.",
   "This theme is part of the software and cannot be deleted here.": "هذا القالب جزء من البرنامج ولا يمكن حذفه من هنا.",
-  "Code theme": "قالب برمجي"
+  "Code theme": "قالب برمجي",
+  "Sample content deleted": "حُذف المحتوى التجريبي",
+  "This site shows sample content": "يعرض هذا الموقع محتوى تجريبيًا",
+  "Visitors see {n} sample {n|post|posts}. Edit them to try things out, or delete them when you have your own.": "عدد المقالات التجريبية التي يراها الزوار: {n}. عدّلها للتجربة، أو احذفها عندما تصبح لديك مقالاتك.",
+  "Delete sample content": "حذف المحتوى التجريبي",
+  "Delete the sample content?": "هل تريد حذف المحتوى التجريبي؟",
+  "{n} sample {n|post is|posts are} deleted for good, with comments, categories and pictures that only they use. Posts you have edited and everything you added yourself stay.": "ستُحذف المقالات التجريبية نهائيًا (العدد: {n}) مع تعليقاتها والتصنيفات والصور التي لا يستخدمها غيرها. تبقى المقالات التي عدّلتها وكل ما أضفته بنفسك."
 }

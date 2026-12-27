@@ -389,7 +389,8 @@ export function tagPool(): Record<Locale, string[]> {
   return Object.fromEntries([...out].map(([l, m]) => [l, sorted(m, l)]));
 }
 
-export async function deletePost(id: number) {
+/** Yazıyı kalıcı siler. `quiet`: günlüğe yazılmaz ve arama motorlarına bildirilmez (örnek içerik). */
+export async function deletePost(id: number, quiet = false) {
   const row = db.select().from(posts).where(eq(posts.id, id)).get();
   if (!row) return;
   const trs = db.select().from(postTranslations).where(eq(postTranslations.postId, id)).all();
@@ -397,6 +398,7 @@ export async function deletePost(id: number) {
   for (const t of trs) dropRedirectsTo(path(t.locale, 'posts', t.slug));
   db.delete(posts).where(eq(posts.id, id)).run();
   // Silinen adres arama motorlarına bildirilir: bir sonraki taramada 404 görüp dizinden çıkarırlar.
+  if (quiet) return;
   if (row.status === 'published') pingIndexNow(trs.map((t) => path(t.locale, 'posts', t.slug)));
   audit('yazi-sil', title ?? `#${id}`);
 }

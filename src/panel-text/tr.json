@@ -4933,5 +4933,11 @@
   "New note on the draft: {title}": "Taslağa yeni not: {title}",
   "Write a few words first, so there is something to continue.": "Önce birkaç kelime yazın ki sürdürülecek bir şey olsun.",
   "This theme is part of the software and cannot be deleted here.": "Bu tema yazılımın parçasıdır, buradan silinemez.",
-  "Code theme": "Kod teması"
+  "Code theme": "Kod teması",
+  "Sample content deleted": "Örnek içerik silindi",
+  "This site shows sample content": "Sitede örnek içerik var",
+  "Visitors see {n} sample {n|post|posts}. Edit them to try things out, or delete them when you have your own.": "Ziyaretçiler {n} örnek yazı görüyor. Denemek için değiştirin ya da kendi yazılarınız olunca silin.",
+  "Delete sample content": "Örnek içeriği sil",
+  "Delete the sample content?": "Örnek içerik silinsin mi?",
+  "{n} sample {n|post is|posts are} deleted for good, with comments, categories and pictures that only they use. Posts you have edited and everything you added yourself stay.": "{n} örnek yazı; yorumları ve yalnızca onların kullandığı kategori ve görsellerle birlikte kalıcı olarak silinir. Değiştirdiğiniz yazılar ve kendi eklediğiniz her şey kalır."
 }

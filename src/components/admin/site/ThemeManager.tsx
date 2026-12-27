@@ -5,6 +5,7 @@ import { pt } from '@/lib/pt';
 import { cn } from '@/lib/utils';
 import { THEME_COLORS, type ThemeColor } from '@/lib/theme';
 import type { ThemeRow } from '@/lib/server/themes';
+import ownPreview from '@/assets/ubio-theme.webp?url';
 import { api } from '@/components/admin/api';
 import { Button } from '@/components/admin/ui/button';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/admin/ui/alert-dialog';
@@ -43,7 +44,8 @@ export default function ThemeManager({ initial, previewing, maxMb }: { initial: 
   const input = useRef<HTMLInputElement>(null);
   const current = themes.find((t) => t.active) ?? null;
   const others = themes.filter((t) => !t.active);
-  const [open, setOpen] = useState(false);
+  // Yazılımla gelen temalar kapalı bir satırın içinde gözden kaçmasın: henüz tema seçilmemişse liste açık gelir.
+  const [open, setOpen] = useState(!current);
 
   const run = async (slot: string, fn: () => Promise<{ themes: ThemeRow[] }>) => {
     if (busy) return;
@@ -97,7 +99,10 @@ export default function ThemeManager({ initial, previewing, maxMb }: { initial: 
       {t.url ? <a href={t.url} target="_blank" rel="noopener noreferrer">{t.author}</a> : t.author} · {t.version}{t.license && ` · ${t.license}`}{t.builtIn && ` · ${pt('Code theme')}`}
     </p>
   );
-  const picture = (t: ThemeRow | null) => (t?.preview ? <img src={t.preview} alt="" loading="lazy" className="size-full object-cover" /> : <Swatch colors={t?.colors} />);
+  const picture = (t: ThemeRow | null) => {
+    const src = t ? t.preview : ownPreview;
+    return src ? <img src={src} alt="" loading="lazy" className="size-full object-cover object-top" /> : <Swatch colors={t?.colors} />;
+  };
   const activateButton = (id: string | null, name: string) => (
     <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => activate(id, name)} aria-label={pt('Activate {name}', { name })}>
       {busy === (id ?? 'default') && !removing && <Loader2 className="animate-spin" />}{pt('Activate')}
@@ -143,7 +148,7 @@ export default function ThemeManager({ initial, previewing, maxMb }: { initial: 
               <ul className="grid gap-x-4 gap-y-6 sm:grid-cols-2 2xl:grid-cols-3">
                 {current && (
                   <li className="grid grid-rows-[auto_1fr_auto] gap-2.5">
-                    <span className="block aspect-[16/9] overflow-hidden rounded-lg border"><Swatch /></span>
+                    <span className="block aspect-[16/9] overflow-hidden rounded-lg border">{picture(null)}</span>
                     <div className="grid content-start gap-0.5">
                       <h3 className="text-sm font-semibold">{builtIn}</h3>
                       <p className="text-xs text-muted-foreground">{pt('The look the software comes with')}</p>

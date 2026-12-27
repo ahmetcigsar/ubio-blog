@@ -4933,5 +4933,11 @@
   "New note on the draft: {title}": "โน้ตใหม่บนฉบับร่าง: {title}",
   "Write a few words first, so there is something to continue.": "เขียนสักสองสามคำก่อน เพื่อให้มีสิ่งที่จะเขียนต่อ",
   "This theme is part of the software and cannot be deleted here.": "ธีมนี้เป็นส่วนหนึ่งของซอฟต์แวร์ จึงลบจากที่นี่ไม่ได้",
-  "Code theme": "ธีมแบบโค้ด"
+  "Code theme": "ธีมแบบโค้ด",
+  "Sample content deleted": "ลบเนื้อหาตัวอย่างแล้ว",
+  "This site shows sample content": "เว็บไซต์นี้แสดงเนื้อหาตัวอย่างอยู่",
+  "Visitors see {n} sample {n|post|posts}. Edit them to try things out, or delete them when you have your own.": "ผู้เข้าชมเห็นบทความตัวอย่าง {n} เรื่อง แก้ไขเพื่อทดลองใช้ หรือลบเมื่อคุณมีบทความของตัวเอง",
+  "Delete sample content": "ลบเนื้อหาตัวอย่าง",
+  "Delete the sample content?": "ลบเนื้อหาตัวอย่างหรือไม่",
+  "{n} sample {n|post is|posts are} deleted for good, with comments, categories and pictures that only they use. Posts you have edited and everything you added yourself stay.": "บทความตัวอย่าง {n} เรื่องจะถูกลบถาวร พร้อมความคิดเห็น หมวดหมู่ และรูปภาพที่ใช้เฉพาะในบทความเหล่านั้น บทความที่คุณแก้ไขและทุกอย่างที่คุณเพิ่มเองจะยังอยู่"
 }

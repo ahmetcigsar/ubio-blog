@@ -26,6 +26,9 @@ export async function diskSpace(): Promise<{ free: number; total: number } | nul
   return st ? { free: st.bavail * st.bsize, total: st.blocks * st.bsize } : null;
 }
 
+/** Siteyle derlenen bir dosyanın içeriği; adresi `?url` ile alınmıştır. Geliştirmede ve testlerde dosyanın kaynağı okunur. */
+export const readBundled = async (url: string): Promise<Uint8Array> => new Uint8Array(await readFile(resolve(url.startsWith('/src/') ? '.' : 'dist/client', `.${url.split('?')[0]!}`)));
+
 /** Klasördeki dosyanın yolu; klasörün dışına çıkan anahtar (../) reddedilir. */
 function fileOf(key: string) {
   const dir = mediaDir();
