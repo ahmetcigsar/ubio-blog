@@ -6,7 +6,9 @@ A patch release (`1.0.1`) contains only fixes and a minor release (`1.1.0`) adds
 
 Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to the existing commit history; each one names the commit it ends at.
 
-## Unreleased
+## 2.3.0 - 2026-12-27
+
+A theme can now draw the whole site itself, and the first one that does, the photo magazine Vitrine, comes with the software. A new site no longer opens empty: the setup wizard lets you choose a theme and can add sample posts with pictures, which one button deletes again. Existing installations keep their theme, content and settings, and there is nothing to do by hand.
 
 ### Added
 

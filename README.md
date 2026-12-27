@@ -16,7 +16,7 @@ The pictures show the sample content that the setup wizard can add to a new site
 
 ## Status
 
-Version `2.2.0` (see the [changelog](CHANGELOG.md)).
+Version `2.3.0` (see the [changelog](CHANGELOG.md)).
 
 **Six of the eight languages need a review.** The admin panel, the setup wizard and the visitor-facing site come in English, Turkish, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai. The Arabic, Spanish, Chinese, Japanese, Korean and Thai texts have not been reviewed by native speakers yet; corrections are welcome.
 
@@ -103,8 +103,8 @@ ghcr.io/ahmetcigsar/ubio-blog
 | Tag | What you get |
 |---|---|
 | `latest` | The newest release |
-| `2.2` | The newest fix release of 2.2 |
-| `2.2.0` | Exactly that release; never changes |
+| `2.3` | The newest fix release of 2.3 |
+| `2.3.0` | Exactly that release; never changes |
 
 Pull the image:
 
@@ -167,7 +167,7 @@ docker rm site
 
 Run the same `docker run` command as before. If the new version changes the database, the server first takes a copy of it (`/data/gocten-once-<date>.db`; the last three are kept) and then applies the migrations before it starts serving.
 
-To stay on one release line and receive only fixes, use a tag such as `2.2` instead of `latest` in both commands.
+To stay on one release line and receive only fixes, use a tag such as `2.3` instead of `latest` in both commands.
 
 ### Docker Compose
 
