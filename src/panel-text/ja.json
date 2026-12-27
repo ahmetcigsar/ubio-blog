@@ -4933,5 +4933,11 @@
   "New note on the draft: {title}": "下書きへの新しいメモ: {title}",
   "Write a few words first, so there is something to continue.": "続きを書けるよう、先に少し書いてください。",
   "This theme is part of the software and cannot be deleted here.": "このテーマはソフトウェアの一部のため、ここでは削除できません。",
-  "Code theme": "コードテーマ"
+  "Code theme": "コードテーマ",
+  "Sample content deleted": "サンプルコンテンツを削除しました",
+  "This site shows sample content": "このサイトにはサンプルコンテンツが表示されています",
+  "Visitors see {n} sample {n|post|posts}. Edit them to try things out, or delete them when you have your own.": "訪問者にはサンプル記事が{n}件表示されています。編集して試すことも、自分の記事ができたら削除することもできます。",
+  "Delete sample content": "サンプルコンテンツを削除",
+  "Delete the sample content?": "サンプルコンテンツを削除しますか？",
+  "{n} sample {n|post is|posts are} deleted for good, with comments, categories and pictures that only they use. Posts you have edited and everything you added yourself stay.": "サンプル記事{n}件と、そのコメント、ほかで使われていないカテゴリーと画像が完全に削除されます。編集した記事と自分で追加したものはすべて残ります。"
 }

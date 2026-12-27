@@ -4,12 +4,21 @@ Ubio Blog is a self-hosted personal site and CMS: a blog with categories, downlo
 
 It is built for one person who wants their own corner of the web instead of a profile on someone else's platform. There are no user accounts for visitors, no tracking cookies and no third-party scripts by default.
 
+![The home page of a new site in the Vitrine theme: a mosaic of large pictures with titles](docs/images/vitrine.webp)
+
+| Ubio Theme, the look a new site starts with | The editor shows the text as it will look |
+|---|---|
+| ![Home page made of boxes: the name of the site, a featured post and a list of posts](docs/images/ubio-theme.webp) | ![A post open in the editor, with its details in the side column](docs/images/editor.webp) |
+| **All posts in one list, with their SEO score** | **Themes are chosen in the panel** |
+| ![The list of posts in the admin panel](docs/images/posts.webp) | ![The Appearance page with the two built-in themes](docs/images/appearance.webp) |
+
+The pictures show the sample content that the setup wizard can add to a new site.
+
 ## Status
 
-Version `2.2.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it has not been packaged for other people yet. Before you try it, know that:
+Version `2.2.0` (see the [changelog](CHANGELOG.md)).
 
-- **Six of the eight languages need a review.** The admin panel, the setup wizard and the visitor-facing site come in English, Turkish, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai. The Arabic, Spanish, Chinese, Japanese, Korean and Thai texts have not been reviewed by native speakers yet; corrections are welcome.
-- **The Docker image is private for now.** Every release is published to the GitHub Container Registry, but while this repository is private you have to sign in to `ghcr.io` before you can pull it (below).
+**Six of the eight languages need a review.** The admin panel, the setup wizard and the visitor-facing site come in English, Turkish, Arabic, Spanish, Simplified Chinese, Japanese, Korean and Thai. The Arabic, Spanish, Chinese, Japanese, Korean and Thai texts have not been reviewed by native speakers yet; corrections are welcome.
 
 ## Features
 
@@ -34,7 +43,8 @@ Version `2.2.0` (see the [changelog](CHANGELOG.md)). It runs a real site, but it
 - Bento-style home page that becomes a link-in-bio page on phones
 - Social links with icons, click counts and follower counts, an optional first and last day, and a QR code for the page
 - Generated share cards (1200×630) for every page
-- Your own accent colour and custom CSS
+- Two designs to choose from, Ubio Theme and the photo magazine Vitrine; more can be uploaded or written
+- Your own accent colour, typefaces and custom CSS
 
 **Audience**
 
@@ -102,12 +112,6 @@ Pull the image:
 docker pull ghcr.io/ahmetcigsar/ubio-blog:latest
 ```
 
-If the pull is denied, the image is still private. Sign in with your GitHub user name and, as the password, a personal access token (classic) that has the `read:packages` scope, then pull again:
-
-```bash
-docker login ghcr.io -u <your GitHub user name>
-```
-
 Generate a secret and keep it. It signs sessions and encrypts the keys you enter in the panel, so it must stay the same across restarts:
 
 ```bash
@@ -137,7 +141,7 @@ While no password or passkey exists and email is not configured, the server prin
 docker logs site
 ```
 
-On a new installation the link opens the setup wizard, in your browser's language if it is one of the eight available ones and in English otherwise. Its four steps are language, sign-in (a username and password, recovery codes and, if you like, a passkey), your site (name, main language, time zone, picture) and content (collections, features, form protection). Each step is saved as you go, so you can stop and continue later, and everything can be changed afterwards in the panel. If the link has expired, restart the container to get a new one.
+On a new installation the link opens the setup wizard, in your browser's language if it is one of the eight available ones and in English otherwise. Its five steps are language, sign-in (a username and password, recovery codes and, if you like, a passkey), your site (name, main language, time zone, picture), the look (a theme and, if you like, sample content) and features (comments, contact form, newsletter, form protection). Each step is saved as you go, so you can stop and continue later, and everything can be changed afterwards in the panel. The sample content is eight posts with pictures; one button on the Overview page deletes it again. If the link has expired, restart the container to get a new one.
 
 ### Your data
 
@@ -301,6 +305,7 @@ Migrations are applied automatically when the server starts.
 | `src/db/schema.ts` | Database schema |
 | `drizzle` | Migrations |
 | `src/themes` | Code themes: designs that draw the pages themselves |
+| `src/sample` | The sample content of the setup wizard: texts in eight languages and the pictures |
 | `themes` | The starter ZIP theme |
 | `src/locales` | Visitor-facing strings, one file per language |
 | `src/panel-text` | Translations of the admin panel, one file per language; the English text is in the code |

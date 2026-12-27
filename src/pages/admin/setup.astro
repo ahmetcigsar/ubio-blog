@@ -1,6 +1,6 @@
 ---
 /**
- * Kurulum sihirbazı: yeni kurulumda dil, giriş yolu, sitenin kimliği ve içeriği dört adımda sorulur. Her adım kaydedilince
+ * Kurulum sihirbazı: yeni kurulumda dil, giriş yolu, sitenin kimliği, görünümü ve içeriği beş adımda sorulur. Her adım kaydedilince
  * kalıcıdır (bkz. lib/server/setup-save); yarıda kalan kurulum kaldığı adımdan sürer. Sunucunun günlüğündeki kurulum
  * bağlantısıyla (?token=) oturumsuz açılır; kurulum bitince adres panele yönlenir. Var olan kurulumlar bu sayfayı görmez.
  */
@@ -22,8 +22,11 @@ import { captchaConfig, mailReady } from '../../lib/server/providers';
 import { loginLimitIp } from '../../lib/server/auth-state';
 import { postedForm } from '../../lib/server/security';
 import { completeStep, SETUP_STEPS, setupNeeded, setupState, useSetupToken, type SetupStep } from '../../lib/server/setup';
-import { saveContent, saveSite, SetupError } from '../../lib/server/setup-save';
+import { canAddSamples, sampleContent } from '../../lib/server/sample-content';
+import { saveContent, saveLook, saveSite, SetupError } from '../../lib/server/setup-save';
+import { activeThemeId, listThemes } from '../../lib/server/themes';
 import { timeZone } from '../../lib/time';
+import ownPreview from '../../assets/ubio-theme.webp?url';
 
 const TOTAL = SETUP_STEPS.length;
 const state = setupState();
@@ -102,10 +105,11 @@ if (Astro.request.method === 'POST') {
     if (canSignIn()) return advance('sign-in');
     index = 1;
     error = t.signIn.required;
-  } else if ((intent === 'site' || intent === 'content') && state.done >= SETUP_STEPS.indexOf(intent)) {
+  } else if ((intent === 'site' || intent === 'look' || intent === 'content') && state.done >= SETUP_STEPS.indexOf(intent)) {
     index = SETUP_STEPS.indexOf(intent);
     try {
       if (intent === 'site') await saveSite(form);
+      else if (intent === 'look') await saveLook(form);
       else saveContent(form);
       audit('site-kaydet', 'Kurulum', ctx);
       return advance(intent);
@@ -152,16 +156,23 @@ const startsOn: Partial<Record<ModuleKey, () => boolean>> = {
 const features = view === 'content'
   ? inPanelLocale(locale, () => MODULES.filter((m) => m.group !== 'site').map((m) => ({ name: m.key as string, label: wizardText[m.key] ?? m.title, hint: wizardText[`${m.key}Hint`] ?? m.short, on: (startsOn[m.key] ?? (() => moduleOn(m.key)))() })))
   : [];
+// Görünüm: sitenin kendi görünümü ile derlemede gelen temalar. Sihirbazın kendi metni olan temada o yazılır.
+const lookText = t.look as Record<string, string | undefined>;
+const looks = view === 'look'
+  ? [{ id: '', name: 'Ubio Theme', hint: t.look.ubioHint, preview: ownPreview as string | null }, ...listThemes().filter((x) => x.builtIn).map((x) => ({ id: x.id, name: x.name, hint: lookText[`${x.id.split(':').at(-1)}Hint`] ?? x.description, preview: x.preview }))]
+  : [];
+const look = value('theme', activeThemeId() ?? '');
 const later = [
+  ...(view === 'done' && sampleContent() ? [{ label: t.done.sample, hint: t.done.sampleHint, href: adm() }] : []),
   ...(mailReady() ? [] : [{ label: t.done.email, hint: t.done.emailHint, href: adm('/system?section=integrations') }]),
   ...(passkeys.length > 1 ? [] : [passkeys.length ? { label: t.done.passkey, hint: t.done.passkeyHint, href: adm('/security') } : { label: t.done.passkeyAdd, hint: t.done.passkeyAddHint, href: adm('/security') }]),
   { label: t.done.backup, hint: t.done.backupHint, href: adm('/system?section=backup') },
   { label: t.done.languages, hint: t.done.languagesHint, href: adm('/languages') },
 ];
 
-const heading = { link: t.link.title, language: t.language.title, 'sign-in': t.signIn.title, site: t.site.title, content: t.content.title, done: t.done.title }[view];
+const heading = { link: t.link.title, language: t.language.title, 'sign-in': t.signIn.title, site: t.site.title, look: t.look.title, content: t.content.title, done: t.done.title }[view];
 const intro = {
-  link: error ? undefined : t.link.text, language: t.language.intro, 'sign-in': t.signIn.intro, site: t.site.intro, content: t.content.intro,
+  link: error ? undefined : t.link.text, language: t.language.intro, 'sign-in': t.signIn.intro, site: t.site.intro, look: t.look.intro, content: t.content.intro,
   done: fill(t.done.text, { site: siteHost }),
 }[view];
 const back = index > 0 && !newCodes ? stepUrl(SETUP_STEPS[index - 1]!) : undefined;
@@ -304,6 +315,32 @@ const back = index > 0 && !newCodes ? stepUrl(SETUP_STEPS[index - 1]!) : undefin
         <input id="su-avatar" name="avatar" type="file" accept="image/jpeg,image/png,image/webp,image/avif" aria-describedby="su-avatar-h" />
         <p class="hint" id="su-avatar-h">{t.site.avatarHint}</p>
       </div>
+      <button class="btn go" type="submit">{t.next}</button>
+    </form>
+  )}
+
+  {view === 'look' && (
+    <form method="post" action={adm('/setup?step=look')} class="grid gap-7" data-busy>
+      <input type="hidden" name="intent" value="look" />
+      <fieldset>
+        <legend>{t.look.theme}</legend>
+        <div class="looks">
+          {looks.map((l) => (
+            <label>
+              {l.preview && <img src={l.preview} alt="" width="960" height="540" />}
+              <span class="look"><input type="radio" name="theme" value={l.id} checked={l.id === look} /><span><strong>{l.name}</strong><span>{l.hint}</span></span></span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {canAddSamples() && (
+        <fieldset>
+          <legend>{t.look.start}</legend>
+          <div class="options">
+            <label><input type="checkbox" name="sample" checked={checked('sample', firstTime || Boolean(sampleContent()))} /><span><strong>{t.look.sample}</strong><span>{t.look.sampleHint}</span></span></label>
+          </div>
+        </fieldset>
+      )}
       <button class="btn go" type="submit">{t.next}</button>
     </form>
   )}
@@ -484,6 +521,17 @@ const back = index > 0 && !newCodes ? stepUrl(SETUP_STEPS[index - 1]!) : undefin
     .options strong, .later strong { font-weight: 600; }
     .options input { flex: none; width: 1.15rem; height: 1.15rem; margin-block-start: 0.2rem; }
     .options label:has(:focus-visible) { outline: 3px solid var(--ring); outline-offset: -3px; border-radius: var(--radius-lg); }
+    .looks { display: grid; gap: 0.9rem; }
+    @media (min-width: 34rem) { .looks { grid-template-columns: repeat(2, 1fr); } }
+    .looks label { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); overflow: hidden; cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
+    .looks label:hover { border-color: var(--input); background: var(--accent); }
+    .looks label:has(:checked) { border-color: var(--primary); outline: 1px solid var(--primary); background: color-mix(in srgb, var(--action) 10%, var(--card)); }
+    .looks label:has(:focus-visible) { outline: 3px solid var(--ring); outline-offset: 2px; }
+    .looks img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; object-position: top; border-block-end: 1px solid var(--border); }
+    .look { display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.8rem 1rem 0.9rem; }
+    .look input { flex: none; width: 1.15rem; height: 1.15rem; margin-block-start: 0.2rem; }
+    .look strong { font-weight: 600; }
+    .look span span { display: block; color: var(--muted-foreground); font-size: 0.875rem; }
     .keys { display: none; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; margin-block-start: 1rem; }
     fieldset:has([value='turnstile']:checked) .keys { display: grid; }
     .later { border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--shadow-tile); overflow: hidden; }

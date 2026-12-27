@@ -73,6 +73,17 @@
       "avatarFailed": "Görsel yüklenemedi. En çok 25 MB olan başka bir dosya deneyin.",
       "failed": "Değişiklikler kaydedilemedi. Yeniden deneyin."
     },
+    "look": {
+      "title": "Görünümü seçin",
+      "intro": "Hangisini seçerseniz seçin içerik aynı kalır. Temayı Görünüm sayfasından istediğiniz zaman değiştirebilirsiniz.",
+      "theme": "Tema",
+      "ubioHint": "Kutulardan oluşan sade bir ana sayfa: profiliniz, yazılarınız ve bağlantılarınız.",
+      "vitrineHint": "Fotoğraflı bir dergi: büyük görseller, kategori kutuları ve yuvarlak köşeli kartlar.",
+      "start": "Başlangıç",
+      "sample": "Örnek içerik ekle",
+      "sampleHint": "Dört kategoride sekiz görselli yazı; site hemen dolu görünür. Tek tıkla silene kadar ziyaretçiler de görür.",
+      "sampleFailed": "Örnek içerik eklenemedi. Yeniden deneyin ya da örnek içerik olmadan sürdürün."
+    },
     "content": {
       "title": "Sitenizde neler olsun",
       "intro": "Gerekmeyenleri kapatın. Hiçbir şey silinmez; istediğiniz zaman yeniden açabilirsiniz.",
@@ -109,7 +120,9 @@
       "backup": "Veri klasörünü yedekleyin",
       "backupHint": "Veritabanı ve görselleriniz oradadır.",
       "languages": "Başka bir dil ekleyin",
-      "languagesHint": "Ziyaretçiler diller arasında geçiş yapabilir."
+      "languagesHint": "Ziyaretçiler diller arasında geçiş yapabilir.",
+      "sample": "Örnek içeriği silin",
+      "sampleHint": "Kendi yazılarınız olunca. Düğme Özet sayfasındadır."
     }
   }
 }

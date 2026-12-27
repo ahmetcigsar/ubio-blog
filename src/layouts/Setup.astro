@@ -21,7 +21,7 @@ interface Props {
 }
 const { locale, heading, intro, step, total, back } = Astro.props;
 const t = panelText(locale).setup;
-const TONES = ['write', 'watch', 'read', 'listen'];
+const TONES = ['write', 'watch', 'read', 'listen', 'signal'];
 const stepLabel = step ? fill(t.stepOf, { n: step, total }) : '';
 ---
 <!doctype html>

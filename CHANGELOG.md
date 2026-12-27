@@ -12,9 +12,12 @@ Versioning began with 1.0.0. Versions 0.1.0 to 0.7.0 were assigned afterwards to
 
 - **Code themes.** A theme can now draw the pages of the site itself, with its own HTML, menu, CSS and scripts; none of the site's own CSS is loaded on the pages it draws. It lives in `src/themes/`, is built with the site and is chosen under Appearance like any other theme. Pages it does not draw keep the site's look, in the theme's colours. The home page of a theme also gets the most read posts and a cover, text and post count for every category. See [docs/code-themes.md](docs/code-themes.md).
 - **Vitrine, a photo magazine theme** (`src/themes/vitrine`): the home page opens with a mosaic of covers, followed by category tiles, large rounded cards and a side column with the most read posts. On posts and pages the title stands in a corner cut out of the cover. Choose it under Appearance → Theme.
+- **Choose a theme during setup.** The setup wizard has a new step with a picture of each design.
+- **Start with sample content.** The same step can add eight posts with pictures in four categories, in the main language of the site, so that a new site does not open empty. They are not announced to anyone. **Delete sample content** on the Overview page removes the posts, their categories and their pictures at once; a post you have edited stays. The box is ticked on a new installation; untick it to start empty.
 
 ### Changed
 
+- **Themes have a picture** under Appearance, Ubio Theme included, and the list of other themes is open while you use Ubio Theme.
 - **ZIP themes may use more CSS:** `@view-transition`, `@font-palette-values` and `@position-try`.
 
 ### Removed

@@ -4933,5 +4933,11 @@
   "New note on the draft: {title}": "草稿有新留言：{title}",
   "Write a few words first, so there is something to continue.": "请先写几个词，这样才有内容可以续写。",
   "This theme is part of the software and cannot be deleted here.": "此主题是软件的一部分，无法在此删除。",
-  "Code theme": "代码主题"
+  "Code theme": "代码主题",
+  "Sample content deleted": "示例内容已删除",
+  "This site shows sample content": "网站正在显示示例内容",
+  "Visitors see {n} sample {n|post|posts}. Edit them to try things out, or delete them when you have your own.": "访客会看到 {n} 篇示例文章。你可以修改它们来试用，也可以在有了自己的文章后删除。",
+  "Delete sample content": "删除示例内容",
+  "Delete the sample content?": "要删除示例内容吗？",
+  "{n} sample {n|post is|posts are} deleted for good, with comments, categories and pictures that only they use. Posts you have edited and everything you added yourself stay.": "{n} 篇示例文章将被永久删除，连同评论以及只有它们使用的分类和图片。你修改过的文章和自己添加的一切都会保留。"
 }

@@ -20,7 +20,9 @@ const USED_KEY = 'setupTokenUsed';
 const VALID_MS = 60 * 60_000;
 
 /** Sihirbazın adımları, sırasıyla. `done` adımı son ekrandır. */
-export const SETUP_STEPS = ['language', 'sign-in', 'site', 'content'] as const;
+export const SETUP_STEPS = ['language', 'sign-in', 'site', 'look', 'content'] as const;
+/** Görünüm adımı eklenmeden önceki sihirbazın adım sayısı: o sürümde biten kurulum yeniden açılmaz. */
+const FIRST_STEPS = 4;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 export interface SetupState {
   /** Tamamlanan adım sayısı; SETUP_STEPS.length olunca kurulum bitmiştir. */
@@ -34,8 +36,9 @@ export function setupState(): SetupState | null {
   const raw = getSetting(SETUP_KEY);
   if (!raw) return null;
   try {
-    const v = JSON.parse(raw) as Partial<SetupState>;
-    return { done: Math.min(Math.max(Number(v.done) || 0, 0), SETUP_STEPS.length), ...(isPanelLocale(v.locale) ? { locale: v.locale } : {}) };
+    const v = JSON.parse(raw) as Partial<SetupState> & { steps?: number };
+    const done = Math.max(Number(v.done) || 0, 0);
+    return { done: !v.steps && done >= FIRST_STEPS ? SETUP_STEPS.length : Math.min(done, SETUP_STEPS.length), ...(isPanelLocale(v.locale) ? { locale: v.locale } : {}) };
   } catch {
     return null;
   }
@@ -49,7 +52,7 @@ export const setupPending = () => {
 export function completeStep(step: SetupStep, locale?: Locale) {
   const cur = setupState();
   if (!cur) return;
-  setSetting(SETUP_KEY, JSON.stringify({ ...cur, done: Math.max(cur.done, SETUP_STEPS.indexOf(step) + 1), ...(locale ? { locale } : {}) }));
+  setSetting(SETUP_KEY, JSON.stringify({ ...cur, steps: SETUP_STEPS.length, done: Math.max(cur.done, SETUP_STEPS.indexOf(step) + 1), ...(locale ? { locale } : {}) }));
 }
 
 /** Kurulumdaki ilk passkey: oturum dakikalar önce kurulum bağlantısıyla açılmıştır ve kimliği yeniden doğrulayacak bir yol

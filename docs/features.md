@@ -184,6 +184,7 @@ A reference for how each feature of Ubio Blog behaves. For a short overview see 
 
 ## Panel and operations
 
+- **Sample content:** the setup wizard can add eight published posts with covers in four categories, in the site's main language (texts in `src/sample/text`, pictures in `src/sample/images`). They are dated over the past six weeks and count as already announced, so no newsletter, webhook or automatic share is sent for them. While any of them is left unedited, Panel → Overview shows a card with **Delete sample content**: the posts are deleted for good, their categories if they are empty and still have their name, and their pictures (to the media trash) if nothing else uses them. A post you have changed in any way is kept, together with its category and cover. The wizard offers them only while the site has no posts of its own.
 - **Unused images** are cleaned up from Panel → Media → Unused; they go to the trash.
 - **Export:** Panel → System → Backup and data → "Download content": posts and pages as Markdown, links, comments and settings as JSON, in a single zip.
 - **Statistics:** 7-day, 30-day, 90-day and 1-year views in the panel's Statistics page (in the 1-year view the bars are weekly); in the post list, each post's views over the last 30 days.
